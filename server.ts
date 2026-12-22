@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import helmet from 'helmet';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { requireAdmin, requireAuth } from './server/authMiddleware.ts';
 import { MODEL_REGISTRY, PROVIDER_IDS, PROVIDERS, type ProviderId } from './server/modelRegistry.ts';
@@ -35,16 +36,20 @@ import {
 } from './server/adminStore.ts';
 
 const app = express();
+const APP_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
 app.set('trust proxy', 1);
 
-// Secure HTTP headers (preserve iframe embedding in AI Studio preview)
+// Secure HTTP headers (preserve AI Studio iframe embedding AND Firebase Google OAuth popups)
 app.use(
   helmet({
     contentSecurityPolicy: false,
     crossOriginEmbedderPolicy: false,
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     frameguard: false,
   }),
 );
@@ -87,7 +92,7 @@ app.use(express.json({ limit: '12mb' }));
 // Serve single-threaded FFmpeg.wasm core assets locally (no SharedArrayBuffer / COOP/COEP needed)
 app.use(
   '/ffmpeg',
-  express.static(path.resolve(process.cwd(), 'node_modules/@ffmpeg/core/dist/esm'), {
+  express.static(path.resolve(APP_ROOT, 'node_modules/@ffmpeg/core/dist/esm'), {
     setHeaders: (res, filePath) => {
       if (filePath.endsWith('.wasm')) {
         res.setHeader('Content-Type', 'application/wasm');
@@ -462,7 +467,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(process.cwd(), 'dist');
+    const distPath = path.resolve(APP_ROOT, 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));

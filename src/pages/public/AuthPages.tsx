@@ -4,6 +4,47 @@ import { PublicLayout } from '../../components/PublicLayout';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
+function formatAuthError(err: unknown, fallback: string): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const msg = err instanceof Error ? err.message : fallback;
+  const combined = `${code} ${msg}`.toLowerCase();
+
+  if (combined.includes('operation-not-allowed') || combined.includes('password_login_disabled')) {
+    return 'Email/Password sign-in is currently disabled in Firebase Console (Authentication → Sign-in method → Email/Password). Please use "Continue with Google" to sign in right now.';
+  }
+  if (combined.includes('popup-blocked')) {
+    return 'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.';
+  }
+  if (combined.includes('popup-closed-by-user')) {
+    return 'The Google sign-in window was closed before finishing. Please try again.';
+  }
+  if (combined.includes('cancelled-popup-request')) {
+    return 'Another sign-in popup was already open. Close it and click "Continue with Google" again.';
+  }
+  if (combined.includes('unauthorized-domain')) {
+    return 'This website domain is not authorized for sign-in yet. Add this domain under Firebase Console → Authentication → Settings → Authorized domains.';
+  }
+  if (combined.includes('invalid-credential') || combined.includes('wrong-password') || combined.includes('user-not-found')) {
+    return 'Invalid email or password. Double-check your credentials or sign in with Google.';
+  }
+  if (combined.includes('email-already-in-use')) {
+    return 'An account with this email already exists. Try signing in instead.';
+  }
+  if (combined.includes('too-many-requests')) {
+    return 'Too many failed attempts. Please wait a minute and try again.';
+  }
+  if (combined.includes('network-request-failed')) {
+    return 'Network error while contacting authentication service. Check your connection and try again.';
+  }
+  if (combined.includes('requests-from-referer') && combined.includes('blocked')) {
+    return 'Authentication requests from this referrer were blocked by the Firebase API key restriction.';
+  }
+  return msg || fallback;
+}
+
 export function SignInPage() {
   const { signInWithGoogle, signInWithEmail, resetPassword } = useAuth();
   const { notify } = useToast();
@@ -22,7 +63,7 @@ export function SignInPage() {
       notify('Signed in to StoryFrame AI.', 'success');
       navigate('/app');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      setErrorMsg(formatAuthError(err, 'Google Sign-In failed.'));
     } finally {
       setBusy(false);
     }
@@ -43,12 +84,7 @@ export function SignInPage() {
         navigate('/app');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Authentication failed.';
-      setErrorMsg(
-        msg.includes('operation-not-allowed')
-          ? 'Email/Password sign-in is not yet enabled in your Firebase Console (Authentication -> Sign-in method). Use Google Sign-In or enable Email/Password in Firebase Console.'
-          : msg,
-      );
+      setErrorMsg(formatAuthError(err, 'Authentication failed.'));
     } finally {
       setBusy(false);
     }
@@ -79,9 +115,9 @@ export function SignInPage() {
                 type="button"
                 disabled={busy}
                 onClick={handleGoogle}
-                className="mt-6 w-full py-2.5 px-4 text-sm font-semibold rounded-lg border border-slate-300 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-[#151E33] disabled:opacity-50"
+                className="mt-6 w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
               >
-                Continue with Google
+                {busy ? 'Opening Google Sign-In...' : 'Continue with Google (Recommended)'}
               </button>
               <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
                 <div className="h-px flex-1 bg-slate-200 dark:bg-[#1F2A44]" />
@@ -179,7 +215,7 @@ export function SignUpPage() {
       notify('Account ready.', 'success');
       navigate('/app');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      setErrorMsg(formatAuthError(err, 'Google Sign-In failed.'));
     } finally {
       setBusy(false);
     }
@@ -194,12 +230,7 @@ export function SignUpPage() {
       notify('Account created. Verification email sent.', 'success');
       navigate('/app');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Registration failed.';
-      setErrorMsg(
-        msg.includes('operation-not-allowed')
-          ? 'Email/Password sign-up requires enabling the Email/Password provider in Firebase Console (Authentication -> Sign-in method). You can use Google Sign-In immediately.'
-          : msg,
-      );
+      setErrorMsg(formatAuthError(err, 'Registration failed.'));
     } finally {
       setBusy(false);
     }
@@ -226,9 +257,9 @@ export function SignUpPage() {
             type="button"
             disabled={busy}
             onClick={handleGoogle}
-            className="mt-6 w-full py-2.5 px-4 text-sm font-semibold rounded-lg border border-slate-300 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-[#151E33] disabled:opacity-50"
+            className="mt-6 w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
           >
-            Sign up with Google
+            {busy ? 'Opening Google Sign-In...' : 'Sign up with Google (Recommended)'}
           </button>
 
           <div className="my-5 flex items-center gap-3 text-xs text-slate-400">

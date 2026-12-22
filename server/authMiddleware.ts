@@ -1,7 +1,10 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 import type { NextFunction, Request, Response } from 'express';
+
+const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 export interface AuthenticatedUser {
   uid: string;
@@ -26,7 +29,11 @@ let cachedProjectId: string | null = null;
 function getFirebaseProjectId(): string {
   if (cachedProjectId) return cachedProjectId;
   try {
-    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    const candidates = [
+      path.resolve(SERVER_DIR, '..', 'firebase-applet-config.json'),
+      path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    ];
+    const cfgPath = candidates.find((p) => fs.existsSync(p)) || candidates[0];
     const raw = fs.readFileSync(cfgPath, 'utf-8');
     const parsed = JSON.parse(raw) as { projectId?: string };
     cachedProjectId = parsed.projectId || '';

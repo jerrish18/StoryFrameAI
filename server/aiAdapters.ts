@@ -7,17 +7,29 @@ import {
   type QuotaSnapshot,
 } from './usageTracker.ts';
 
-// Shared default Gemini clients (Interactions API v1/v1beta)
-const defaultGeminiAi = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
+// Lazy-initialized default Gemini clients (avoids stderr warnings/errors before GEMINI_API_KEY is configured)
+let cachedDefaultGeminiAi: GoogleGenAI | null = null;
+let cachedDefaultAudioAi: GoogleGenAI | null = null;
 
-const defaultAudioAi = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  apiVersion: 'v1beta',
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
+function getDefaultGeminiClient(v1beta: boolean): GoogleGenAI {
+  if (v1beta) {
+    if (!cachedDefaultAudioAi) {
+      cachedDefaultAudioAi = new GoogleGenAI({
+        apiKey: process.env.GEMINI_API_KEY,
+        apiVersion: 'v1beta',
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+    }
+    return cachedDefaultAudioAi;
+  }
+  if (!cachedDefaultGeminiAi) {
+    cachedDefaultGeminiAi = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+  }
+  return cachedDefaultGeminiAi;
+}
 
 // Strict allowlisted HTTPS chat-completion endpoints for OpenAI-compatible providers
 const OPENAI_COMPAT_ENDPOINTS: Partial<Record<ProviderId, string>> = {
@@ -58,7 +70,7 @@ function getGeminiClientForUser(
   if (!process.env.GEMINI_API_KEY) {
     throw new Error('Server Gemini key is not configured. Add your own Google AI Studio key in API Key Vault.');
   }
-  return { client: v1beta ? defaultAudioAi : defaultGeminiAi, usedByok: false };
+  return { client: getDefaultGeminiClient(v1beta), usedByok: false };
 }
 
 function safeParseJsonObject<T>(raw: string, providerLabel: string): T {

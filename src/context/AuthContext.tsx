@@ -94,11 +94,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [setTheme]);
 
   const signInWithGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
+    const cred = await signInWithPopup(auth, googleProvider);
+    setUser(cred.user);
+    setAuthReady(true);
   };
 
   const signInWithEmail = async (email: string, password: string) => {
-    await signInWithEmailAndPassword(auth, email.trim(), password);
+    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    setUser(cred.user);
+    setAuthReady(true);
   };
 
   const signUpWithEmail = async (name: string, email: string, password: string) => {
@@ -106,7 +110,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (name.trim()) {
       await updateProfile(cred.user, { displayName: name.trim().slice(0, 100) });
     }
-    await sendEmailVerification(cred.user);
+    setUser(cred.user);
+    setAuthReady(true);
+    try {
+      await sendEmailVerification(cred.user);
+    } catch {
+      // Allow account creation even if verification email dispatch is rate-limited
+    }
   };
 
   const resetPassword = async (email: string) => {
