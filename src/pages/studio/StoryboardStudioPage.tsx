@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowUp,
+  ChevronDown,
+  ChevronUp,
   Film,
   GripVertical,
   Image as ImageIcon,
@@ -11,6 +13,8 @@ import {
   Plus,
   RefreshCw,
   Shuffle,
+  Sparkles,
+  Square,
   Trash2,
   Undo2,
   Upload,
@@ -18,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { StudioLayout } from '../../components/StudioLayout';
+import { VideoStepSwitcher } from '../../components/VideoStepSwitcher';
 import { ModelSelectWithQuota } from '../../components/ModelSelectWithQuota';
 import {
   ImageCropAdjustModal,
@@ -28,6 +33,13 @@ import { useProjects } from '../../context/ProjectContext';
 import { useToast } from '../../context/ToastContext';
 import { makeModelKey, parseModelKey, useProviderData } from '../../hooks/useProviderData';
 import { apiRequest } from '../../lib/apiClient';
+import {
+  buildConsistentScenePrompt,
+  fetchAiHordeQuota,
+  generateImageWithAiHorde,
+  type AiHordeJobPhase,
+  type AiHordeQuotaInfo,
+} from '../../lib/aiHordeClient';
 import { listMediaForProject, saveMediaAsset, type StoredMediaAsset } from '../../lib/mediaDb';
 import { getIncludedScenes, isSceneIncluded, renumberScenes, shuffleScenes } from '../../lib/videoPipeline';
 import type { CharacterItem, QuotaSnapshot, SceneItem } from '../../types/storyframe';
@@ -36,6 +48,14 @@ interface PendingCropItem {
   file: File;
   targetSceneId?: string;
 }
+
+interface SceneJobStatus {
+  phase: AiHordeJobPhase;
+  message?: string;
+  waitTimeSec?: number | null;
+}
+
+const MAX_CONCURRENT_JOBS = 2;
 
 export function StoryboardStudioPage() {
   const { activeProject, updateActiveProject, createEmptyProject } = useProjects();
@@ -51,9 +71,15 @@ export function StoryboardStudioPage() {
 
   const [mediaMap, setMediaMap] = useState<Record<string, string>>({});
   const [selectedImageModelKey, setSelectedImageModelKey] = useState(
-    makeModelKey('huggingface', 'black-forest-labs/FLUX.1-schnell'),
+    makeModelKey('aihorde', 'auto'),
   );
-  const [generatingSceneId, setGeneratingSceneId] = useState<string | null>(null);
+  const [showProviderPicker, setShowProviderPicker] = useState(false);
+  const [hordeQuota, setHordeQuota] = useState<AiHordeQuotaInfo | null>(null);
+  const [sceneJobs, setSceneJobs] = useState<Record<string, SceneJobStatus>>({});
+  const [batchRunning, setBatchRunning] = useState(false);
+  const sceneAbortRefs = useRef<Record<string, AbortController>>({});
+  const batchCancelRef = useRef(false);
+
   const [refiningSceneId, setRefiningSceneId] = useState<string | null>(null);
   const [dragSceneId, setDragSceneId] = useState<string | null>(null);
   const [dragOverSceneId, setDragOverSceneId] = useState<string | null>(null);
@@ -62,6 +88,18 @@ export function StoryboardStudioPage() {
   const [cropQueueTotal, setCropQueueTotal] = useState(0);
 
   const imageModels = models.filter((m) => m.task === 'image');
+  const parsedModel = parseModelKey(selectedImageModelKey);
+  const isAiHorde = parsedModel.provider === 'aihorde';
+
+  useEffect(() => {
+    void fetchAiHordeQuota()
+      .then((q) => setHordeQuota(q))
+      .catch(() => {});
+    return () => {
+      batchCancelRef.current = true;
+      Object.values(sceneAbortRefs.current).forEach((c) => c.abort());
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeProject) return;
@@ -76,19 +114,22 @@ export function StoryboardStudioPage() {
 
   if (!activeProject) {
     return (
-      <StudioLayout title="Storyboard Studio">
-        <div className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-8 text-center max-w-lg mx-auto">
+      <StudioLayout title="Video — Scenes" domain="video">
+        <div className="space-y-6">
+          <VideoStepSwitcher group="scenes" />
+          <div className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-8 text-center max-w-lg mx-auto">
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">No Storyboard Active</h1>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-            Generate a story first or create a blank storyboard project.
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            Generate a story first or create a blank storyboard project to arrange scenes and visuals.
           </p>
           <button
             type="button"
             onClick={() => void createEmptyProject('storyboard', 'New Storyboard')}
-            className="mt-5 px-4 py-2 text-sm font-semibold rounded-lg bg-violet-600 text-white"
+            className="mt-5 px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white"
           >
             Create Blank Storyboard
           </button>
+        </div>
         </div>
       </StudioLayout>
     );
@@ -99,11 +140,18 @@ export function StoryboardStudioPage() {
   const characters = activeProject.characters || [];
   const totalDuration = includedScenes.reduce((acc, s) => acc + (s.durationSec || 6), 0);
 
+  const missingImageScenes = scenes.filter((s) => !s.mediaAssetId || !mediaMap[s.mediaAssetId]);
+  const failedScenes = scenes.filter((s) => sceneJobs[s.id]?.phase === 'failed');
+
   const updateScene = (sceneId: string, patch: Partial<SceneItem>) => {
     updateActiveProject((prev) => ({
       ...prev,
       scenes: (prev.scenes || []).map((s) => (s.id === sceneId ? { ...s, ...patch } : s)),
     }));
+  };
+
+  const setSceneJob = (sceneId: string, status: SceneJobStatus) => {
+    setSceneJobs((prev) => ({ ...prev, [sceneId]: status }));
   };
 
   const addScene = () => {
@@ -205,6 +253,7 @@ export function StoryboardStudioPage() {
       destructive: true,
     });
     if (!ok) return;
+    sceneAbortRefs.current[sceneId]?.abort();
     const filtered = scenes
       .filter((s) => s.id !== sceneId)
       .map((s, idx) => ({ ...s, sceneNumber: idx + 1 }));
@@ -248,6 +297,7 @@ export function StoryboardStudioPage() {
       await saveMediaAsset(asset);
       setMediaMap((prev) => ({ ...prev, [assetId]: result.dataUrl }));
       updateScene(sceneId, { mediaAssetId: assetId });
+      setSceneJob(sceneId, { phase: 'completed', message: 'Uploaded image applied.' });
       notify(`Scene image applied (${result.width}×${result.height}px).`, 'success');
     } else {
       const sceneId = `sc_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
@@ -292,18 +342,78 @@ export function StoryboardStudioPage() {
     advanceCropQueue();
   };
 
-  const handleGenerateSceneArt = async (scene: SceneItem) => {
-    const { provider, modelId } = parseModelKey(selectedImageModelKey);
-    const modelMeta = imageModels.find((m) => m.provider === provider && m.id === modelId);
-    const charNotes = characters
-      .filter((c) => scene.characters.includes(c.name))
-      .map((c) => `${c.name}: ${c.visualDescription}`)
-      .join('; ');
-    const fullPrompt = [scene.imagePrompt || scene.description, charNotes ? `Characters: ${charNotes}` : '']
-      .filter(Boolean)
-      .join('. ');
+  const generateSingleSceneArt = async (scene: SceneItem, silent = false): Promise<boolean> => {
+    const basePrompt =
+      scene.imagePrompt?.trim() ||
+      scene.description?.trim() ||
+      scene.narration?.trim() ||
+      scene.title;
 
-    setGeneratingSceneId(scene.id);
+    const sceneChars = characters.filter(
+      (c) => scene.characters.length === 0 || scene.characters.includes(c.name),
+    );
+    const fullPrompt = buildConsistentScenePrompt(
+      basePrompt,
+      activeProject.style || 'Editorial Illustration',
+      sceneChars,
+    );
+
+    const controller = new AbortController();
+    sceneAbortRefs.current[scene.id] = controller;
+
+    if (isAiHorde) {
+      setSceneJob(scene.id, { phase: 'submitting', message: 'Submitting to AI Horde...' });
+      try {
+        const result = await generateImageWithAiHorde({
+          prompt: fullPrompt,
+          style: activeProject.style || 'Editorial Illustration',
+          aspectRatio: '16:9',
+          model: parsedModel.modelId || 'auto',
+          signal: controller.signal,
+          onProgress: (upd) => {
+            if (upd.quota) setHordeQuota(upd.quota);
+            setSceneJob(scene.id, {
+              phase: upd.phase,
+              message: upd.message,
+              waitTimeSec: upd.waitTimeSec,
+            });
+          },
+        });
+        setHordeQuota(result.quota);
+        const assetId = `img_${activeProject.id}_${scene.id}`;
+        await saveMediaAsset({
+          id: assetId,
+          projectId: activeProject.id,
+          kind: 'image',
+          mimeType: result.mimeType,
+          name: `${scene.title}.webp`,
+          dataUrl: result.dataUrl,
+          createdAt: new Date().toISOString(),
+        });
+        setMediaMap((prev) => ({ ...prev, [assetId]: result.dataUrl }));
+        updateScene(scene.id, { mediaAssetId: assetId });
+        setSceneJob(scene.id, { phase: 'completed', message: `Saved (${result.model})` });
+        if (!silent) notify(`Generated art for Scene ${scene.sceneNumber}.`, 'success');
+        return true;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          setSceneJob(scene.id, { phase: 'cancelled', message: 'Cancelled' });
+          return false;
+        }
+        const msg = err instanceof Error ? err.message : 'Generation failed.';
+        setSceneJob(scene.id, { phase: 'failed', message: msg });
+        if (!silent) notify(`Scene ${scene.sceneNumber}: ${msg}`, 'error');
+        return false;
+      } finally {
+        delete sceneAbortRefs.current[scene.id];
+      }
+    }
+
+    // Optional BYOK image provider
+    const modelMeta = imageModels.find(
+      (m) => m.provider === parsedModel.provider && m.id === parsedModel.modelId,
+    );
+    setSceneJob(scene.id, { phase: 'generating', message: `Generating via ${parsedModel.provider}...` });
     try {
       const res = await apiRequest<{
         dataUrl: string;
@@ -316,9 +426,10 @@ export function StoryboardStudioPage() {
           prompt: fullPrompt,
           style: activeProject.style || 'Editorial Illustration',
           aspectRatio: '16:9',
-          provider: modelMeta?.provider || provider,
-          model: modelMeta?.id || modelId,
+          provider: modelMeta?.provider || parsedModel.provider,
+          model: modelMeta?.id || parsedModel.modelId,
         },
+        signal: controller.signal,
       });
       updateQuotaSnapshot(res.quota);
       const assetId = `img_${activeProject.id}_${scene.id}`;
@@ -333,12 +444,56 @@ export function StoryboardStudioPage() {
       });
       setMediaMap((prev) => ({ ...prev, [assetId]: res.dataUrl }));
       updateScene(scene.id, { mediaAssetId: assetId });
-      notify(`Scene art generated via ${res.provider} (${res.model}).`, 'success');
+      setSceneJob(scene.id, { phase: 'completed', message: `Saved (${res.model})` });
+      if (!silent) notify(`Scene ${scene.sceneNumber} art generated.`, 'success');
+      return true;
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Image generation failed.', 'error');
+      const msg = err instanceof Error ? err.message : 'Image generation failed.';
+      setSceneJob(scene.id, { phase: 'failed', message: msg });
+      if (!silent) notify(`Scene ${scene.sceneNumber}: ${msg}`, 'error');
+      return false;
     } finally {
-      setGeneratingSceneId(null);
+      delete sceneAbortRefs.current[scene.id];
     }
+  };
+
+  const runBatchScenes = async (targetScenes: SceneItem[], label: string) => {
+    if (!targetScenes.length || batchRunning) return;
+    batchCancelRef.current = false;
+    setBatchRunning(true);
+    notify(`${label} (${targetScenes.length} scene${targetScenes.length > 1 ? 's' : ''}, max ${MAX_CONCURRENT_JOBS} at a time)...`, 'info');
+
+    let okCount = 0;
+    let failCount = 0;
+    let cursor = 0;
+
+    const worker = async () => {
+      while (!batchCancelRef.current) {
+        const idx = cursor++;
+        if (idx >= targetScenes.length) break;
+        const ok = await generateSingleSceneArt(targetScenes[idx], true);
+        if (ok) okCount += 1;
+        else if (!batchCancelRef.current) failCount += 1;
+      }
+    };
+
+    await Promise.all(
+      Array.from({ length: Math.min(MAX_CONCURRENT_JOBS, targetScenes.length) }, () => worker()),
+    );
+
+    setBatchRunning(false);
+    if (batchCancelRef.current) {
+      notify(`Batch stopped. ${okCount} completed image(s) were preserved.`, 'info');
+    } else if (failCount > 0) {
+      notify(`${okCount} generated, ${failCount} failed. Use "Retry Failed" without restarting completed scenes.`, 'error');
+    } else {
+      notify(`All ${okCount} scene image(s) generated and saved.`, 'success');
+    }
+  };
+
+  const stopBatch = () => {
+    batchCancelRef.current = true;
+    Object.values(sceneAbortRefs.current).forEach((c) => c.abort());
   };
 
   const handleRegenerateSceneText = async (scene: SceneItem) => {
@@ -376,41 +531,53 @@ export function StoryboardStudioPage() {
   const rightPanel = (
     <div className="space-y-6">
       <div>
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Storyboard Overview</h2>
-        <div className="mt-2 space-y-1 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Overview</h2>
+        <div className="mt-2 space-y-1 text-xs text-slate-600 dark:text-slate-400 font-mono-num">
           <div>Total Scenes: {scenes.length}</div>
           <div>Included in Video: {includedScenes.length}</div>
-          <div>Included Runtime: ~{totalDuration}s</div>
+          <div>Estimated Runtime: ~{totalDuration}s</div>
+          <div>Illustrated: {scenes.length - missingImageScenes.length} / {scenes.length}</div>
         </div>
+        {isAiHorde && hordeQuota && !hordeQuota.usingByok && (
+          <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+            Free images left today: <strong className="text-slate-900 dark:text-white">{hordeQuota.remaining}</strong> / {hordeQuota.limit}
+          </p>
+        )}
         <Link
           to="/app/video"
-          className="mt-4 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500"
+          className="mt-4 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white"
         >
           <Film className="w-3.5 h-3.5" />
-          Send to Video Studio
+          Open Video Studio
         </Link>
       </div>
 
-      <div className="border-t border-slate-200 dark:border-[#1F2A44] pt-5 space-y-3">
+      <div className="border-t border-slate-200 dark:border-[#242B3D] pt-5 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Character Continuity</h2>
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Character Notes</h2>
           <button
             type="button"
             onClick={addCharacter}
-            className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-cyan-400 hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
           >
             <UserPlus className="w-3.5 h-3.5" />
             Add
           </button>
         </div>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+          Visual notes are added to scene prompts automatically (best-effort prompt consistency; exact likeness is not guaranteed across community models).
+        </p>
         {characters.length === 0 ? (
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Add character visual notes here so scene art prompts stay consistent.
+            No character notes added yet.
           </p>
         ) : (
-          <div className="space-y-2.5 max-h-96 overflow-y-auto">
+          <div className="space-y-2.5 max-h-80 overflow-y-auto">
             {characters.map((c, idx) => (
-              <div key={idx} className="p-3 rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] space-y-1.5">
+              <div
+                key={idx}
+                className="p-3 rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] space-y-1.5"
+              >
                 <input
                   value={c.name}
                   onChange={(e) =>
@@ -421,7 +588,7 @@ export function StoryboardStudioPage() {
                       ),
                     }))
                   }
-                  className="w-full text-xs font-semibold bg-transparent border-b border-slate-200 dark:border-[#1F2A44] pb-1 text-slate-900 dark:text-white"
+                  className="w-full text-xs font-semibold bg-transparent border-b border-slate-200 dark:border-[#242B3D] pb-1 text-slate-900 dark:text-white"
                 />
                 <textarea
                   rows={2}
@@ -445,19 +612,22 @@ export function StoryboardStudioPage() {
   );
 
   return (
-    <StudioLayout title="Storyboard Studio" rightPanel={rightPanel}>
+    <StudioLayout title="Video — Scenes" domain="video" rightPanel={rightPanel}>
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Storyboard Studio</h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              Edit shot framing, narration, character continuity, and scene artwork.
-            </p>
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="space-y-2">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Scene Board</h1>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                Arrange scenes, set durations, and generate or upload artwork for each frame.
+              </p>
+            </div>
+            <VideoStepSwitcher group="scenes" />
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-700 dark:text-slate-200 hover:border-cyan-500/60 cursor-pointer whitespace-nowrap">
-              <Images className="w-4 h-4 text-cyan-500" />
-              <span>Add Image Frames</span>
+            <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1C2232] cursor-pointer whitespace-nowrap">
+              <Images className="w-3.5 h-3.5" />
+              <span>Add Images</span>
               <input
                 type="file"
                 multiple
@@ -472,89 +642,168 @@ export function StoryboardStudioPage() {
             <button
               type="button"
               onClick={addScene}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
               Add Scene
             </button>
           </div>
         </div>
 
+        {/* Scene Toolbar: Batch Generate, Selection & Shuffle */}
         {scenes.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] px-4 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-300 tabular-nums">
-              <span>
-                <strong className="text-slate-900 dark:text-white">{includedScenes.length}</strong> of {scenes.length} selected for video
-              </span>
-              <span>· ~{totalDuration}s</span>
-              <button type="button" onClick={() => setAllIncluded(true)} className="text-cyan-600 dark:text-cyan-400 hover:underline">
-                Select All
-              </button>
-              <button type="button" onClick={() => setAllIncluded(false)} className="text-slate-500 hover:underline">
-                Deselect All
-              </button>
-            </div>
-            <div className="flex items-center gap-2">
-              {preShuffleOrder && (
+          <div className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2.5 text-slate-600 dark:text-slate-400 font-mono-num">
+                <span>
+                  <strong className="text-slate-900 dark:text-white">{includedScenes.length}</strong> / {scenes.length} selected
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>~{totalDuration}s</span>
+                <span aria-hidden="true">·</span>
                 <button
                   type="button"
-                  onClick={handleUndoShuffle}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 whitespace-nowrap"
+                  onClick={() => setAllIncluded(true)}
+                  className="font-sans font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
                 >
-                  <Undo2 className="w-3.5 h-3.5" />
-                  <span>Undo Shuffle</span>
+                  Select All
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setAllIncluded(false)}
+                  className="font-sans text-slate-500 hover:underline"
+                >
+                  None
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {!batchRunning ? (
+                  <>
+                    {missingImageScenes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => void runBatchScenes(missingImageScenes, 'Generating missing scene art')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold whitespace-nowrap"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        Generate All ({missingImageScenes.length})
+                      </button>
+                    )}
+                    {failedScenes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => void runBatchScenes(failedScenes, 'Retrying failed scenes')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/10 font-medium whitespace-nowrap"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        Retry Failed ({failedScenes.length})
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={stopBatch}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 font-semibold whitespace-nowrap"
+                  >
+                    <Square className="w-3 h-3 fill-current" />
+                    Stop Batch
+                  </button>
+                )}
+
+                {preShuffleOrder && (
+                  <button
+                    type="button"
+                    onClick={handleUndoShuffle}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#242B3D] text-slate-700 dark:text-slate-200 whitespace-nowrap"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    Undo Shuffle
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={scenes.length < 2}
+                  onClick={handleShuffleScenes}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#242B3D] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1C2232] disabled:opacity-40 whitespace-nowrap"
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                  Shuffle
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 dark:border-[#242B3D] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-slate-500 dark:text-slate-400">
+                Image Engine:{' '}
+                <strong className="text-slate-800 dark:text-slate-200">
+                  {isAiHorde ? 'AI Horde (Free, no key required)' : `${parsedModel.provider} · ${parsedModel.modelId}`}
+                </strong>
+                {isAiHorde && hordeQuota && !hordeQuota.usingByok && (
+                  <span className="ml-2 font-mono-num">
+                    · {hordeQuota.remaining}/{hordeQuota.limit} left today
+                  </span>
+                )}
+              </span>
               <button
                 type="button"
-                disabled={scenes.length < 2}
-                onClick={handleShuffleScenes}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-200 hover:border-violet-500/60 disabled:opacity-40 whitespace-nowrap"
+                onClick={() => setShowProviderPicker((v) => !v)}
+                className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-medium hover:underline"
               >
-                <Shuffle className="w-3.5 h-3.5" />
-                <span>Shuffle Order</span>
+                <span>{showProviderPicker ? 'Hide Provider' : 'Change Provider'}</span>
+                {showProviderPicker ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
             </div>
+
+            {showProviderPicker && (
+              <div className="pt-2 max-w-xl">
+                <ModelSelectWithQuota
+                  label="Scene Art Provider & Model"
+                  task="image"
+                  compact
+                  models={models}
+                  providers={providers}
+                  vaultStatuses={vaultStatuses}
+                  usageSnapshots={usageSnapshots}
+                  value={selectedImageModelKey}
+                  onChange={setSelectedImageModelKey}
+                  onConnected={(status, quota) => {
+                    updateVaultStatus(status);
+                    updateQuotaSnapshot(quota);
+                  }}
+                />
+              </div>
+            )}
           </div>
         )}
 
-        <div className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4 max-w-2xl">
-          <ModelSelectWithQuota
-            label="Scene Art Image Model"
-            task="image"
-            compact
-            models={models}
-            providers={providers}
-            vaultStatuses={vaultStatuses}
-            usageSnapshots={usageSnapshots}
-            value={selectedImageModelKey}
-            onChange={setSelectedImageModelKey}
-            onConnected={(status, quota) => {
-              updateVaultStatus(status);
-              updateQuotaSnapshot(quota);
-            }}
-          />
-        </div>
-
         {scenes.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-10 text-center">
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              No scenes in this project yet. Add a scene card to start building your storyboard.
+          <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-10 text-center">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              No scenes yet. Add your first scene card or upload image frames to begin.
             </p>
             <button
               type="button"
               onClick={addScene}
-              className="mt-4 px-4 py-2 text-sm font-semibold rounded-lg bg-violet-600 text-white"
+              className="mt-4 px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white"
             >
               Add First Scene
             </button>
           </div>
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-4">
             {scenes.map((scene, idx) => {
               const imgUrl = scene.mediaAssetId ? mediaMap[scene.mediaAssetId] : undefined;
               const included = isSceneIncluded(scene);
               const isDropTarget = dragOverSceneId === scene.id && dragSceneId !== scene.id;
+              const job = sceneJobs[scene.id];
+              const isBusy =
+                job?.phase === 'submitting' ||
+                job?.phase === 'queued' ||
+                job?.phase === 'generating' ||
+                job?.phase === 'fetching';
+
               return (
                 <div
                   key={scene.id}
@@ -583,44 +832,73 @@ export function StoryboardStudioPage() {
                     setDragSceneId(null);
                     setDragOverSceneId(null);
                   }}
-                  className={`rounded-2xl border bg-white dark:bg-[#0F1629] p-5 grid lg:grid-cols-12 gap-5 transition-all ${
+                  className={`rounded-xl border bg-white dark:bg-[#141925] p-4 sm:p-5 grid lg:grid-cols-12 gap-5 transition-colors ${
                     isDropTarget
-                      ? 'border-cyan-500 ring-2 ring-cyan-500/30'
-                      : 'border-slate-200 dark:border-[#1F2A44]'
+                      ? 'border-indigo-500 ring-2 ring-indigo-500/20'
+                      : 'border-slate-200 dark:border-[#242B3D]'
                   } ${included ? '' : 'opacity-60'}`}
                 >
                   {/* Visual Frame */}
-                  <div className="lg:col-span-4 space-y-3">
-                    <div className="aspect-video rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-slate-100 dark:bg-[#070B14] overflow-hidden flex items-center justify-center relative">
+                  <div className="lg:col-span-4 space-y-2.5">
+                    <div className="aspect-video rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-100 dark:bg-[#0B0F19] overflow-hidden flex items-center justify-center relative">
                       {imgUrl ? (
-                        <img src={imgUrl} alt={scene.title} className="w-full h-full object-cover" />
+                        <img
+                          src={imgUrl}
+                          alt={scene.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
                         <div className="text-center px-4 text-xs text-slate-500 dark:text-slate-400">
-                          <ImageIcon className="w-6 h-6 mx-auto mb-1.5 opacity-60" />
-                          No scene illustration yet
+                          <ImageIcon className="w-6 h-6 mx-auto mb-1 opacity-50" />
+                          No artwork yet
                         </div>
                       )}
-                      {!included && (
-                        <div className="absolute inset-x-0 bottom-0 bg-slate-950/80 text-amber-300 text-[11px] font-medium px-2.5 py-1 text-center">
+                      {isBusy && (
+                        <div className="absolute inset-0 bg-slate-950/65 flex flex-col items-center justify-center px-3 text-center text-white text-xs gap-1.5">
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          <span>{job?.message || 'Generating...'}</span>
+                          {typeof job?.waitTimeSec === 'number' && job.waitTimeSec > 0 && (
+                            <span className="font-mono-num text-[11px] opacity-80">
+                              Est. ~{job.waitTimeSec}s
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {!included && !isBusy && (
+                        <div className="absolute inset-x-0 bottom-0 bg-slate-950/80 text-amber-200 text-[11px] font-medium px-2 py-1 text-center">
                           Excluded from video
                         </div>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={generatingSceneId === scene.id}
-                        onClick={() => void handleGenerateSceneArt(scene)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50 whitespace-nowrap"
-                      >
-                        {generatingSceneId === scene.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <ImageIcon className="w-3.5 h-3.5" />
-                        )}
-                        Generate Art
-                      </button>
-                      <label className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] hover:bg-slate-100 dark:hover:bg-[#151E33] cursor-pointer whitespace-nowrap">
+
+                    {job && !isBusy && (job.phase === 'failed' || job.phase === 'cancelled') && (
+                      <p className="text-[11px] text-rose-600 dark:text-rose-400 leading-snug">
+                        {job.message}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {isBusy ? (
+                        <button
+                          type="button"
+                          onClick={() => sceneAbortRefs.current[scene.id]?.abort()}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-[#242B3D] hover:bg-slate-100 dark:hover:bg-[#1C2232]"
+                        >
+                          <Square className="w-3 h-3 fill-current" />
+                          Cancel
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void generateSingleSceneArt(scene)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white whitespace-nowrap"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          {job?.phase === 'failed' ? 'Retry Art' : imgUrl ? 'Regenerate' : 'Generate Art'}
+                        </button>
+                      )}
+                      <label className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] hover:bg-slate-50 dark:hover:bg-[#1C2232] cursor-pointer whitespace-nowrap">
                         <Upload className="w-3.5 h-3.5" />
                         {imgUrl ? 'Replace' : 'Upload'}
                         <input
@@ -640,7 +918,7 @@ export function StoryboardStudioPage() {
                           onClick={() => updateScene(scene.id, { mediaAssetId: undefined })}
                           title="Remove image"
                           aria-label="Remove scene image"
-                          className="inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-500 hover:text-rose-500 hover:border-rose-500/40"
+                          className="inline-flex items-center justify-center px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] text-slate-500 hover:text-rose-500"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -650,7 +928,7 @@ export function StoryboardStudioPage() {
 
                   {/* Scene Details */}
                   <div className="lg:col-span-8 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 flex-1 min-w-0">
                         <span
                           title="Drag to reorder scene"
@@ -659,24 +937,24 @@ export function StoryboardStudioPage() {
                           <GripVertical className="w-4 h-4" />
                         </span>
                         <label
-                          className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 shrink-0 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 shrink-0 cursor-pointer"
                           title="Include this scene in final video"
                         >
                           <input
                             type="checkbox"
                             checked={included}
                             onChange={(e) => updateScene(scene.id, { includeInVideo: e.target.checked })}
-                            className="accent-violet-600"
+                            className="accent-indigo-600"
                           />
-                          <span className="hidden sm:inline">In video</span>
+                          <span className="hidden sm:inline">Include</span>
                         </label>
-                        <span className="font-mono-num text-xs font-semibold text-cyan-600 dark:text-cyan-400 shrink-0">
-                          Scene {String(scene.sceneNumber).padStart(2, '0')}
+                        <span className="font-mono-num text-xs font-semibold text-indigo-600 dark:text-indigo-400 shrink-0">
+                          {String(scene.sceneNumber).padStart(2, '0')}
                         </span>
                         <input
                           value={scene.title}
                           onChange={(e) => updateScene(scene.id, { title: e.target.value })}
-                          className="flex-1 min-w-0 font-semibold text-base bg-transparent border-b border-transparent focus:border-violet-500 focus:outline-none text-slate-900 dark:text-white"
+                          className="flex-1 min-w-0 font-semibold text-base bg-transparent border-b border-transparent focus:border-indigo-500 focus:outline-none text-slate-900 dark:text-white"
                         />
                       </div>
 
@@ -686,7 +964,7 @@ export function StoryboardStudioPage() {
                           onClick={() => moveScene(idx, -1)}
                           disabled={idx === 0}
                           aria-label="Move scene up"
-                          className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-[#151E33] disabled:opacity-30"
+                          className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-[#1C2232] disabled:opacity-30"
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -695,7 +973,7 @@ export function StoryboardStudioPage() {
                           onClick={() => moveScene(idx, 1)}
                           disabled={idx === scenes.length - 1}
                           aria-label="Move scene down"
-                          className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-[#151E33] disabled:opacity-30"
+                          className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-[#1C2232] disabled:opacity-30"
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
@@ -705,7 +983,7 @@ export function StoryboardStudioPage() {
                           onClick={() => void handleRegenerateSceneText(scene)}
                           title="Regenerate narration"
                           aria-label="Regenerate scene narration"
-                          className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-[#151E33]"
+                          className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-[#1C2232]"
                         >
                           {refiningSceneId === scene.id ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -729,23 +1007,23 @@ export function StoryboardStudioPage() {
                         value={scene.location}
                         onChange={(e) => updateScene(scene.id, { location: e.target.value })}
                         placeholder="Location"
-                        className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                        className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                       />
                       <input
                         value={scene.cameraAngle}
                         onChange={(e) => updateScene(scene.id, { cameraAngle: e.target.value })}
                         placeholder="Camera angle"
-                        className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                        className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                       />
                       <div className="flex items-center gap-2">
-                        <label className="text-xs text-slate-500 shrink-0">Duration (s):</label>
+                        <label className="text-xs text-slate-500 shrink-0">Duration (s)</label>
                         <input
                           type="number"
                           min={2}
                           max={60}
                           value={scene.durationSec}
                           onChange={(e) => updateScene(scene.id, { durationSec: Number(e.target.value) })}
-                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] font-mono-num"
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] font-mono-num"
                         />
                       </div>
                     </div>
@@ -753,13 +1031,13 @@ export function StoryboardStudioPage() {
                     <div className="grid sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                          Narration Script
+                          Narration
                         </label>
                         <textarea
                           rows={2}
                           value={scene.narration}
                           onChange={(e) => updateScene(scene.id, { narration: e.target.value })}
-                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                         />
                       </div>
                       <div>
@@ -770,19 +1048,20 @@ export function StoryboardStudioPage() {
                           rows={2}
                           value={scene.dialogue}
                           onChange={(e) => updateScene(scene.id, { dialogue: e.target.value })}
-                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                         />
                       </div>
                     </div>
 
                     <div>
                       <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                        Visual Composition & Image Prompt
+                        Image Prompt
                       </label>
                       <input
                         value={scene.imagePrompt}
                         onChange={(e) => updateScene(scene.id, { imagePrompt: e.target.value })}
-                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                        placeholder="Describe what should appear in this frame..."
+                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                       />
                     </div>
                   </div>

@@ -159,7 +159,7 @@ export function drawSceneBackground(
     const palettes: Array<[string, string]> = [
       ['#0f172a', '#312e81'],
       ['#0b1120', '#1e3a5f'],
-      ['#111827', '#3b1d5e'],
+      ['#141925', '#3b1d5e'],
       ['#0c1222', '#0f4c5c'],
     ];
     const [c1, c2] = palettes[sceneIndex % palettes.length];

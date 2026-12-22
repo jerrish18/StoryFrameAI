@@ -33,7 +33,17 @@ import {
   incrementRateLimitCounter,
   incrementRequestCounter,
   recordSafeError,
+  updateAdminRuntimeSettings,
 } from './server/adminStore.ts';
+import {
+  cancelAiHordeJob,
+  checkAiHordeJob,
+  fetchAiHordeImageAsDataUrl,
+  getAiHordeJobStatus,
+  getAiHordeModels,
+  getAiHordeQuota,
+  submitAiHordeJob,
+} from './server/aiHorde.ts';
 
 const app = express();
 const APP_ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -125,6 +135,7 @@ function createRateLimiter(maxRequests: number, windowMs: number) {
 }
 
 const aiLimiter = createRateLimiter(45, 10 * 60 * 1000);
+const hordePollLimiter = createRateLimiter(180, 5 * 60 * 1000);
 const vaultLimiter = createRateLimiter(25, 10 * 60 * 1000);
 const contactLimiter = createRateLimiter(10, 15 * 60 * 1000);
 
@@ -381,6 +392,110 @@ app.post('/api/ai/image', requireAuth, aiLimiter, async (req, res) => {
   }
 });
 
+// AI Horde Async Image Generation Proxy (Default No-Key Provider + 20/day Server Quota)
+app.get('/api/ai/horde/models', async (req, res) => {
+  try {
+    const forceRefresh = req.query.refresh === '1';
+    const data = await getAiHordeModels(forceRefresh);
+    res.json(data);
+  } catch (err) {
+    recordSafeError('/api/ai/horde/models', err);
+    res.status(502).json({ error: 'Could not load AI Horde model availability.' });
+  }
+});
+
+app.get('/api/ai/horde/quota', requireAuth, (req, res) => {
+  res.json({ quota: getAiHordeQuota(req.user!.uid) });
+});
+
+const hordeSubmitSchema = z.object({
+  prompt: z.string().trim().min(3).max(1600),
+  negativePrompt: z.string().max(600).optional(),
+  style: z.string().max(80).optional(),
+  aspectRatio: z.enum(['16:9', '9:16', '4:3', '3:4', '1:1']).optional(),
+  model: z.string().max(120).optional(),
+  steps: z.number().int().min(10).max(50).optional(),
+  cfgScale: z.number().min(1).max(20).optional(),
+  samplerName: z.string().max(40).optional(),
+  seed: z.string().max(32).optional(),
+  width: z.number().int().min(256).max(1024).optional(),
+  height: z.number().int().min(256).max(1024).optional(),
+});
+
+app.post('/api/ai/horde/submit', requireAuth, aiLimiter, async (req, res) => {
+  const parsed = hordeSubmitSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid AI Horde generation parameters.' });
+    return;
+  }
+  try {
+    const result = await submitAiHordeJob(req.user!.uid, parsed.data);
+    res.status(202).json(result);
+  } catch (err) {
+    recordSafeError('/api/ai/horde/submit', err);
+    const msg = err instanceof Error ? redactApiSecrets(err.message) : 'Could not submit AI Horde job.';
+    const status = msg.toLowerCase().includes('allowance reached') ? 429 : 400;
+    res.status(status).json({ error: msg, quota: getAiHordeQuota(req.user!.uid) });
+  }
+});
+
+app.get('/api/ai/horde/check/:id', requireAuth, hordePollLimiter, async (req, res) => {
+  try {
+    const result = await checkAiHordeJob(req.user!.uid, req.params.id);
+    res.json(result);
+  } catch (err) {
+    recordSafeError('/api/ai/horde/check', err);
+    res.status(400).json({
+      error: err instanceof Error ? redactApiSecrets(err.message) : 'Could not check job status.',
+    });
+  }
+});
+
+app.get('/api/ai/horde/status/:id', requireAuth, hordePollLimiter, async (req, res) => {
+  try {
+    const result = await getAiHordeJobStatus(req.user!.uid, req.params.id);
+    res.json(result);
+  } catch (err) {
+    recordSafeError('/api/ai/horde/status', err);
+    res.status(400).json({
+      error: err instanceof Error ? redactApiSecrets(err.message) : 'Could not retrieve generation result.',
+    });
+  }
+});
+
+app.delete('/api/ai/horde/cancel/:id', requireAuth, hordePollLimiter, async (req, res) => {
+  try {
+    const result = await cancelAiHordeJob(req.user!.uid, req.params.id);
+    res.json(result);
+  } catch (err) {
+    recordSafeError('/api/ai/horde/cancel', err);
+    res.status(400).json({
+      error: err instanceof Error ? redactApiSecrets(err.message) : 'Could not cancel generation job.',
+    });
+  }
+});
+
+const hordeFetchSchema = z.object({
+  url: z.string().url().max(2048),
+});
+
+app.post('/api/ai/horde/fetch', requireAuth, aiLimiter, async (req, res) => {
+  const parsed = hordeFetchSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid generated image URL.' });
+    return;
+  }
+  try {
+    const result = await fetchAiHordeImageAsDataUrl(req.user!.uid, parsed.data.url);
+    res.json(result);
+  } catch (err) {
+    recordSafeError('/api/ai/horde/fetch', err);
+    res.status(400).json({
+      error: err instanceof Error ? redactApiSecrets(err.message) : 'Could not download generated image.',
+    });
+  }
+});
+
 // Free Neural TTS Catalog (140+ locales, 300+ voices, 14 tone presets — no API key required)
 app.get('/api/ai/tts/catalog', async (_req, res) => {
   try {
@@ -452,9 +567,23 @@ app.post('/api/ai/tts', requireAuth, aiLimiter, async (req, res) => {
   }
 });
 
-// Protected Admin Route
+// Protected Admin Routes
 app.get('/api/admin/overview', requireAuth, requireAdmin, (_req, res) => {
   res.json(getAdminRuntimeOverview());
+});
+
+const adminConfigSchema = z.object({
+  aiHordeDailyLimit: z.number().int().min(1).max(500),
+});
+
+app.post('/api/admin/config', requireAuth, requireAdmin, (req, res) => {
+  const parsed = adminConfigSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Daily free image limit must be between 1 and 500.' });
+    return;
+  }
+  const updated = updateAdminRuntimeSettings(parsed.data);
+  res.json({ ok: true, ...updated });
 });
 
 // Vite / Static Frontend Setup

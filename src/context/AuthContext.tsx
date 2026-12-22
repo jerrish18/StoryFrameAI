@@ -19,6 +19,7 @@ import {
   updateUserProfileFields,
 } from '../lib/projectService';
 import { apiRequest } from '../lib/apiClient';
+import { setMediaOwnerUid } from '../lib/mediaDb';
 import { useTheme } from './ThemeContext';
 import type { AdminConfig, UserProfile } from '../types/storyframe';
 
@@ -50,7 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [, setAuthRevision] = useState(0);
   const [adminConfig, setAdminConfig] = useState<AdminConfig | null>(null);
-  const { setTheme } = useTheme();
+  const { hydrateFromProfile, registerRemotePersist } = useTheme();
 
   const reloadAdminConfig = async () => {
     const cfg = await loadGlobalAdminConfig();
@@ -61,8 +62,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void reloadAdminConfig();
   }, []);
 
+  // Persist user-triggered theme toggles to Firestore when verified so devices stay in sync
+  useEffect(() => {
+    registerRemotePersist((mode) => {
+      const current = auth.currentUser;
+      setProfile((prev) => (prev ? { ...prev, theme: mode } : prev));
+      if (current && current.emailVerified) {
+        void updateUserProfileFields(current.uid, { theme: mode }).catch(() => {
+          // Ignore transient network errors; localStorage retains the user choice
+        });
+      }
+    });
+    return () => registerRemotePersist(null);
+  }, [registerRemotePersist]);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      setMediaOwnerUid(firebaseUser?.uid ?? null);
       setUser(firebaseUser);
       if (firebaseUser) {
         try {
@@ -74,9 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             emailVerified: firebaseUser.emailVerified,
           });
           setProfile(prof);
-          if (prof.theme === 'dark' || prof.theme === 'light') {
-            setTheme(prof.theme);
-          }
+          hydrateFromProfile(prof.theme);
         } catch {
           setProfile({
             uid: firebaseUser.uid,
@@ -91,16 +105,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthReady(true);
     });
     return unsub;
-  }, [setTheme]);
+  }, [hydrateFromProfile]);
 
   const signInWithGoogle = async () => {
     const cred = await signInWithPopup(auth, googleProvider);
+    setMediaOwnerUid(cred.user.uid);
     setUser(cred.user);
     setAuthReady(true);
   };
 
   const signInWithEmail = async (email: string, password: string) => {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    setMediaOwnerUid(cred.user.uid);
     setUser(cred.user);
     setAuthReady(true);
   };
@@ -110,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (name.trim()) {
       await updateProfile(cred.user, { displayName: name.trim().slice(0, 100) });
     }
+    setMediaOwnerUid(cred.user.uid);
     setUser(cred.user);
     setAuthReady(true);
     try {
@@ -150,6 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    setMediaOwnerUid(null);
     await signOut(auth);
   };
 

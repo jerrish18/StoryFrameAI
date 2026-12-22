@@ -105,7 +105,7 @@ export function QuotaMeterBar({
       </div>
 
       <div
-        className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-[#1B253E] overflow-hidden"
+        className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-[#242B3D] overflow-hidden"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}

@@ -1,6 +1,7 @@
 export interface StoredMediaAsset {
   id: string;
   projectId: string;
+  ownerId?: string;
   kind: 'image' | 'audio' | 'music' | 'video';
   mimeType: string;
   name: string;
@@ -31,48 +32,95 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+// Track current authenticated UID so every local media read/write is isolated per user
+let activeOwnerUid: string | null = null;
+
+export function setMediaOwnerUid(uid: string | null): void {
+  activeOwnerUid = uid || null;
+}
+
+export function getMediaOwnerUid(): string | null {
+  return activeOwnerUid;
+}
+
+export function canUserAccessMediaAsset(
+  asset: StoredMediaAsset | null | undefined,
+  uid: string | null,
+): boolean {
+  if (!asset) return false;
+  // Untagged legacy assets remain readable only when no specific different owner is recorded
+  if (!asset.ownerId) return true;
+  if (!uid) return false;
+  return asset.ownerId === uid;
+}
+
 export async function saveMediaAsset(asset: StoredMediaAsset): Promise<void> {
+  const stamped: StoredMediaAsset = {
+    ...asset,
+    ownerId: asset.ownerId ?? activeOwnerUid ?? undefined,
+  };
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_MEDIA, 'readwrite');
-    tx.objectStore(STORE_MEDIA).put(asset);
+    tx.objectStore(STORE_MEDIA).put(stamped);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
 }
 
-export async function getMediaAsset(id: string): Promise<StoredMediaAsset | null> {
+export async function getMediaAsset(id: string, ownerOverride?: string | null): Promise<StoredMediaAsset | null> {
+  const owner = ownerOverride !== undefined ? ownerOverride : activeOwnerUid;
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_MEDIA, 'readonly');
     const req = tx.objectStore(STORE_MEDIA).get(id);
-    req.onsuccess = () => resolve((req.result as StoredMediaAsset) || null);
+    req.onsuccess = () => {
+      const found = (req.result as StoredMediaAsset) || null;
+      resolve(canUserAccessMediaAsset(found, owner) ? found : null);
+    };
     req.onerror = () => reject(req.error);
   });
 }
 
-export async function listMediaForProject(projectId: string): Promise<StoredMediaAsset[]> {
+export async function listMediaForProject(
+  projectId: string,
+  ownerOverride?: string | null,
+): Promise<StoredMediaAsset[]> {
+  const owner = ownerOverride !== undefined ? ownerOverride : activeOwnerUid;
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_MEDIA, 'readonly');
     const idx = tx.objectStore(STORE_MEDIA).index('by_project');
     const req = idx.getAll(projectId);
-    req.onsuccess = () => resolve((req.result as StoredMediaAsset[]) || []);
+    req.onsuccess = () => {
+      const all = (req.result as StoredMediaAsset[]) || [];
+      resolve(all.filter((item) => canUserAccessMediaAsset(item, owner)));
+    };
     req.onerror = () => reject(req.error);
   });
 }
 
-export async function listAllMediaAssets(): Promise<StoredMediaAsset[]> {
+export async function listAllMediaAssets(ownerOverride?: string | null): Promise<StoredMediaAsset[]> {
+  const owner = ownerOverride !== undefined ? ownerOverride : activeOwnerUid;
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_MEDIA, 'readonly');
     const req = tx.objectStore(STORE_MEDIA).getAll();
-    req.onsuccess = () => resolve((req.result as StoredMediaAsset[]) || []);
+    req.onsuccess = () => {
+      const all = (req.result as StoredMediaAsset[]) || [];
+      resolve(
+        all
+          .filter((item) => canUserAccessMediaAsset(item, owner))
+          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
+      );
+    };
     req.onerror = () => reject(req.error);
   });
 }
 
 export async function deleteMediaAsset(id: string): Promise<void> {
+  const existing = await getMediaAsset(id);
+  if (!existing) return;
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_MEDIA, 'readwrite');
@@ -112,11 +160,11 @@ export async function deleteLocalDraft(id: string): Promise<void> {
   });
 }
 
-// Shared Free Audio Library (completely independent of any Story or Video project)
+// Shared Free Audio Library (isolated per authenticated user on shared devices)
 export const FREE_AUDIO_LIBRARY_PROJECT_ID = '__free_audio_library__';
 
-export async function listFreeAudioLibrary(): Promise<StoredMediaAsset[]> {
-  const items = await listMediaForProject(FREE_AUDIO_LIBRARY_PROJECT_ID);
+export async function listFreeAudioLibrary(ownerOverride?: string | null): Promise<StoredMediaAsset[]> {
+  const items = await listMediaForProject(FREE_AUDIO_LIBRARY_PROJECT_ID, ownerOverride);
   return items
     .filter((a) => a.kind === 'audio')
     .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
@@ -141,9 +189,27 @@ export async function importLibraryAudioToProject(
     ...src,
     id: copyId,
     projectId: targetProjectId,
+    ownerId: src.ownerId ?? activeOwnerUid ?? undefined,
     createdAt: new Date().toISOString(),
   };
   await saveMediaAsset(copy);
   return copy;
 }
 
+export async function copyMediaAssetToProject(
+  assetId: string,
+  targetProjectId: string,
+): Promise<StoredMediaAsset | null> {
+  const src = await getMediaAsset(assetId);
+  if (!src) return null;
+  const prefix = src.kind === 'image' ? 'img_lib' : src.kind === 'music' ? 'music_lib' : src.kind === 'video' ? 'vid_lib' : 'aud_lib';
+  const copy: StoredMediaAsset = {
+    ...src,
+    id: `${prefix}_${targetProjectId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    projectId: targetProjectId,
+    ownerId: src.ownerId ?? activeOwnerUid ?? undefined,
+    createdAt: new Date().toISOString(),
+  };
+  await saveMediaAsset(copy);
+  return copy;
+}

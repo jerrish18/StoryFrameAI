@@ -14,7 +14,7 @@ export function BrandLogo({ className = 'w-7 h-7' }: { className?: string }) {
         width="26"
         height="22"
         rx="5"
-        className="stroke-violet-500 dark:stroke-violet-400"
+        className="stroke-indigo-500 dark:stroke-indigo-400"
         strokeWidth="2"
       />
       {/* Film sprocket accents */}

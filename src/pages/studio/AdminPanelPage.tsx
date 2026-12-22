@@ -13,9 +13,10 @@ import {
 
 interface RuntimeOverview {
   uptimeSeconds: number;
-  requestCount: number;
+  totalRequestsHandled: number;
   rateLimitHits: number;
-  recentErrors: Array<{ id: string; timestamp: string; route: string; message: string }>;
+  aiHordeDailyLimit: number;
+  recentErrorLogs: Array<{ id: string; timestamp: string; route: string; message: string }>;
   contactSubmissions: Array<{ id: string; name: string; email: string; topic: string; message: string; createdAt: string }>;
 }
 
@@ -41,6 +42,8 @@ export function AdminPanelPage() {
     byokVault: adminConfig?.featureFlags?.byokVault ?? true,
     documentOcr: adminConfig?.featureFlags?.documentOcr ?? true,
   });
+  const [aiHordeLimitInput, setAiHordeLimitInput] = useState(20);
+  const [savingHordeLimit, setSavingHordeLimit] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
 
   const loadAdminData = async () => {
@@ -51,6 +54,9 @@ export function AdminPanelPage() {
         fetchAdminFirestoreStats(),
       ]);
       setRuntime(rt);
+      if (typeof rt.aiHordeDailyLimit === 'number') {
+        setAiHordeLimitInput(rt.aiHordeDailyLimit);
+      }
       setUserCount(fsStats.userCount);
       setProjectCount(fsStats.projectCount);
       setFeedbackList(fsStats.feedbackList);
@@ -117,12 +123,30 @@ export function AdminPanelPage() {
     }
   };
 
+  const handleSaveAiHordeLimit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingHordeLimit(true);
+    try {
+      const res = await apiRequest<{ ok: boolean; aiHordeDailyLimit: number }>('/api/admin/config', {
+        method: 'POST',
+        body: { aiHordeDailyLimit: Math.max(1, Math.min(500, Math.round(aiHordeLimitInput || 20))) },
+      });
+      setAiHordeLimitInput(res.aiHordeDailyLimit);
+      setRuntime((prev) => (prev ? { ...prev, aiHordeDailyLimit: res.aiHordeDailyLimit } : prev));
+      notify(`Updated free AI Horde limit to ${res.aiHordeDailyLimit} images/day.`, 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to update daily image limit.', 'error');
+    } finally {
+      setSavingHordeLimit(false);
+    }
+  };
+
   return (
     <StudioLayout title="Admin Panel">
       <div className="space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-600 dark:text-cyan-400">
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400">
               <ShieldCheck className="w-4 h-4" />
               <span>Verified Admin Session · {user?.email}</span>
             </div>
@@ -135,7 +159,7 @@ export function AdminPanelPage() {
             type="button"
             onClick={() => void loadAdminData()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] hover:bg-slate-100 dark:hover:bg-[#151E33]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] hover:bg-slate-100 dark:hover:bg-[#1C2232]"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh Metrics
@@ -143,18 +167,15 @@ export function AdminPanelPage() {
         </div>
 
         {/* Metrics Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 border-y border-slate-200 dark:border-[#242B3D] divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-[#242B3D]">
           {[
             { label: 'Users', val: userCount },
             { label: 'Projects', val: projectCount },
-            { label: 'API Requests', val: runtime?.requestCount ?? 0 },
+            { label: 'API Requests', val: runtime?.totalRequestsHandled ?? 0 },
             { label: 'Rate Limit Hits', val: runtime?.rateLimitHits ?? 0 },
             { label: 'Uptime (sec)', val: runtime?.uptimeSeconds ?? 0 },
           ].map((m) => (
-            <div
-              key={m.label}
-              className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4"
-            >
+            <div key={m.label} className="py-4 px-3">
               <div className="text-xs text-slate-500">{m.label}</div>
               <div className="mt-1 text-2xl font-bold font-mono-num text-slate-900 dark:text-white">
                 {m.val.toLocaleString()}
@@ -163,10 +184,43 @@ export function AdminPanelPage() {
           ))}
         </div>
 
+        {/* AI Horde Daily Free Allowance Setting */}
+        <form
+          onSubmit={handleSaveAiHordeLimit}
+          className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4"
+        >
+          <div className="space-y-1 max-w-lg">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              AI Horde Free Daily Image Allowance
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Controls how many completed anonymous AI Horde images each signed-in user can generate per UTC day. Users supplying their own key bypass this shared limit.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <input
+              type="number"
+              min={1}
+              max={500}
+              value={aiHordeLimitInput}
+              onChange={(e) => setAiHordeLimitInput(Number(e.target.value))}
+              aria-label="Daily free AI Horde image limit"
+              className="w-24 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] font-mono-num"
+            />
+            <button
+              type="submit"
+              disabled={savingHordeLimit}
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 whitespace-nowrap"
+            >
+              {savingHordeLimit ? 'Saving...' : 'Update Limit'}
+            </button>
+          </div>
+        </form>
+
         {/* Global Config & Feature Flags */}
         <form
           onSubmit={handleSaveConfig}
-          className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 space-y-5"
+          className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 space-y-5"
         >
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">
             Announcements, Sponsor Slots & Feature Flags
@@ -178,7 +232,7 @@ export function AdminPanelPage() {
                 type="checkbox"
                 checked={announcementEnabled}
                 onChange={(e) => setAnnouncementEnabled(e.target.checked)}
-                className="accent-violet-600"
+                className="accent-indigo-600"
               />
               Show Global Studio Banner Announcement
             </label>
@@ -187,7 +241,7 @@ export function AdminPanelPage() {
                 type="checkbox"
                 checked={adsEnabled}
                 onChange={(e) => setAdsEnabled(e.target.checked)}
-                className="accent-violet-600"
+                className="accent-indigo-600"
               />
               Enable Non-Intrusive Sponsor Slots
             </label>
@@ -202,7 +256,7 @@ export function AdminPanelPage() {
                 value={announcement}
                 onChange={(e) => setAnnouncement(e.target.value)}
                 placeholder="Platform notice..."
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
               />
             </div>
             <div>
@@ -213,7 +267,7 @@ export function AdminPanelPage() {
                 value={sponsorMessage}
                 onChange={(e) => setSponsorMessage(e.target.value)}
                 placeholder="Disclosed sponsor message..."
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
               />
             </div>
             <div>
@@ -224,7 +278,7 @@ export function AdminPanelPage() {
                 value={sponsorUrl}
                 onChange={(e) => setSponsorUrl(e.target.value)}
                 placeholder="https://..."
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
               />
             </div>
           </div>
@@ -233,13 +287,13 @@ export function AdminPanelPage() {
             {Object.entries(flags).map(([key, enabled]) => (
               <label
                 key={key}
-                className="flex items-center gap-2 text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-[#1F2A44]"
+                className="flex items-center gap-2 text-xs px-3 py-2 rounded-lg border border-slate-200 dark:border-[#242B3D]"
               >
                 <input
                   type="checkbox"
                   checked={enabled}
                   onChange={(e) => setFlags((prev) => ({ ...prev, [key]: e.target.checked }))}
-                  className="accent-violet-600"
+                  className="accent-indigo-600"
                 />
                 <span>{key}</span>
               </label>
@@ -249,7 +303,7 @@ export function AdminPanelPage() {
           <button
             type="submit"
             disabled={savingConfig}
-            className="px-4 py-2 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+            className="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
           >
             {savingConfig ? 'Saving...' : 'Publish Global Config'}
           </button>
@@ -257,7 +311,7 @@ export function AdminPanelPage() {
 
         {/* Moderation Reports & Feedback Queue */}
         <div className="grid lg:grid-cols-2 gap-6">
-          <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 space-y-3">
+          <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 space-y-3">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               User Feedback ({feedbackList.length})
             </h2>
@@ -268,7 +322,7 @@ export function AdminPanelPage() {
                 {feedbackList.map((fb) => (
                   <div
                     key={String(fb.id)}
-                    className="p-3 rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-xs space-y-2"
+                    className="p-3 rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-xs space-y-2"
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-900 dark:text-white">{String(fb.subject || '')}</span>
@@ -286,7 +340,7 @@ export function AdminPanelPage() {
                             await updateFeedbackStatus(String(fb.id), st);
                             await loadAdminData();
                           }}
-                          className="px-2 py-0.5 rounded border border-slate-200 dark:border-[#1F2A44] hover:bg-slate-200 dark:hover:bg-[#151E33]"
+                          className="px-2 py-0.5 rounded border border-slate-200 dark:border-[#242B3D] hover:bg-slate-200 dark:hover:bg-[#1C2232]"
                         >
                           Mark {st}
                         </button>
@@ -298,7 +352,7 @@ export function AdminPanelPage() {
             )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 space-y-3">
+          <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 space-y-3">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Moderation Reports ({reportList.length})
             </h2>
@@ -309,7 +363,7 @@ export function AdminPanelPage() {
                 {reportList.map((rep) => (
                   <div
                     key={String(rep.id)}
-                    className="p-3 rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-xs space-y-2"
+                    className="p-3 rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-xs space-y-2"
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-900 dark:text-white">
@@ -327,7 +381,7 @@ export function AdminPanelPage() {
                             await updateReportStatus(String(rep.id), st);
                             await loadAdminData();
                           }}
-                          className="px-2 py-0.5 rounded border border-slate-200 dark:border-[#1F2A44] hover:bg-slate-200 dark:hover:bg-[#151E33]"
+                          className="px-2 py-0.5 rounded border border-slate-200 dark:border-[#242B3D] hover:bg-slate-200 dark:hover:bg-[#1C2232]"
                         >
                           {st}
                         </button>
@@ -342,7 +396,7 @@ export function AdminPanelPage() {
 
         {/* Contact Submissions & Sanitized Server Errors */}
         <div className="grid lg:grid-cols-2 gap-6">
-          <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 space-y-3">
+          <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 space-y-3">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               Public Contact Inquiries ({runtime?.contactSubmissions.length ?? 0})
             </h2>
@@ -351,7 +405,7 @@ export function AdminPanelPage() {
             ) : (
               <div className="space-y-2.5 max-h-64 overflow-y-auto">
                 {runtime.contactSubmissions.map((c) => (
-                  <div key={c.id} className="p-3 rounded-lg border border-slate-200 dark:border-[#1F2A44] text-xs space-y-1">
+                  <div key={c.id} className="p-3 rounded-lg border border-slate-200 dark:border-[#242B3D] text-xs space-y-1">
                     <div className="font-semibold text-slate-900 dark:text-white">
                       {c.name} ({c.email}) · {c.topic}
                     </div>
@@ -362,16 +416,16 @@ export function AdminPanelPage() {
             )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 space-y-3">
+          <div className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 space-y-3">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-              Sanitized Server Logs ({runtime?.recentErrors.length ?? 0})
+              Sanitized Server Logs ({runtime?.recentErrorLogs?.length ?? 0})
             </h2>
-            {!runtime?.recentErrors.length ? (
+            {!runtime?.recentErrorLogs?.length ? (
               <p className="text-xs text-slate-500">Zero runtime errors recorded.</p>
             ) : (
               <div className="space-y-2 max-h-64 overflow-y-auto font-mono-num text-[11px]">
-                {runtime.recentErrors.map((err) => (
-                  <div key={err.id} className="p-2.5 rounded border border-slate-200 dark:border-[#1F2A44]">
+                {runtime.recentErrorLogs.map((err) => (
+                  <div key={err.id} className="p-2.5 rounded border border-slate-200 dark:border-[#242B3D]">
                     <div className="text-slate-500">
                       {err.timestamp} · {err.route}
                     </div>

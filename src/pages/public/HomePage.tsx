@@ -135,14 +135,14 @@ export function HomePage() {
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <Link
                 to={user ? '/app' : '/signup'}
-                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition-colors whitespace-nowrap"
               >
                 <span>Start Creating Free</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 to="/features"
-                className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold rounded-lg border border-slate-300 dark:border-[#1F2A44] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#151E33] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold rounded-lg border border-slate-300 dark:border-[#242B3D] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#1C2232] transition-colors whitespace-nowrap"
               >
                 Explore Features
               </Link>
@@ -150,7 +150,7 @@ export function HomePage() {
           </div>
 
           <div className="lg:col-span-6">
-            <div className="h-full rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] overflow-hidden flex flex-col">
+            <div className="h-full rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] overflow-hidden flex flex-col">
               <div className="relative aspect-16/10 bg-slate-900 overflow-hidden">
                 <img
                   src="/src/assets/images/hero_storyframe_studio_1797864816700.jpg"
@@ -158,7 +158,7 @@ export function HomePage() {
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#070B14]/85 via-[#070B14]/20 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0B0F19]/85 via-[#0B0F19]/20 to-transparent" />
                 <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-xs text-slate-200">
                   <span>Unified Story, Comic, Audio & Video Pipeline</span>
                   <span className="font-mono-num text-cyan-300">PDF · DOCX · TXT · OCR</span>
@@ -167,7 +167,7 @@ export function HomePage() {
 
               {/* Interactive Product Preview Tabs */}
               <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
-                <div className="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-[#1F2A44] pb-3">
+                <div className="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-[#242B3D] pb-3">
                   {PREVIEW_TABS.map((tab) => (
                     <button
                       key={tab.id}
@@ -175,8 +175,8 @@ export function HomePage() {
                       onClick={() => setActiveTab(tab.id)}
                       className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                         activeTab === tab.id
-                          ? 'bg-violet-600 text-white'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#151E33]'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1C2232]'
                       }`}
                     >
                       {tab.label}
@@ -190,7 +190,7 @@ export function HomePage() {
                   <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                     {currentPreview.detail}
                   </p>
-                  <div className="mt-3 space-y-1.5 font-mono-num text-xs text-slate-700 dark:text-cyan-200/90 bg-slate-100 dark:bg-[#070B14] rounded-lg p-3 border border-slate-200 dark:border-[#1F2A44]">
+                  <div className="mt-3 space-y-1.5 font-mono-num text-xs text-slate-700 dark:text-cyan-200/90 bg-slate-100 dark:bg-[#0B0F19] rounded-lg p-3 border border-slate-200 dark:border-[#242B3D]">
                     {currentPreview.sampleLines.map((line) => (
                       <div key={line} className="truncate">
                         {line}
@@ -205,7 +205,7 @@ export function HomePage() {
       </section>
 
       {/* A. How It Works */}
-      <section className="border-t border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0B1120] py-16">
+      <section className="border-t border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#10141F] py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="max-w-2xl">
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
@@ -225,9 +225,9 @@ export function HomePage() {
             ].map((step) => (
               <div
                 key={step.num}
-                className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#0F1629] p-5"
+                className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#141925] p-5"
               >
-                <div className="font-mono-num text-xs font-semibold text-violet-600 dark:text-cyan-400">
+                <div className="font-mono-num text-xs font-semibold text-indigo-600 dark:text-cyan-400">
                   {step.num}
                 </div>
                 <h3 className="mt-2 text-base font-semibold text-slate-900 dark:text-white">
@@ -273,10 +273,10 @@ export function HomePage() {
             return (
               <div
                 key={feat.title}
-                className={`${feat.span} rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 flex flex-col justify-between`}
+                className={`${feat.span} rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 flex flex-col justify-between`}
               >
                 <div>
-                  <Icon className="w-5 h-5 text-violet-600 dark:text-cyan-400" />
+                  <Icon className="w-5 h-5 text-indigo-600 dark:text-cyan-400" />
                   <h3 className="mt-3 text-lg font-semibold text-slate-900 dark:text-white">
                     {feat.title}
                   </h3>
@@ -291,7 +291,7 @@ export function HomePage() {
       </section>
 
       {/* C. Example Projects */}
-      <section className="border-t border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0B1120] py-16">
+      <section className="border-t border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#10141F] py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
@@ -312,7 +312,7 @@ export function HomePage() {
               <Link
                 key={ex.id}
                 to="/examples"
-                className="group rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#0F1629] overflow-hidden flex flex-col"
+                className="group rounded-xl border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#141925] overflow-hidden flex flex-col"
               >
                 <div className="aspect-4/3 bg-slate-900 overflow-hidden">
                   <img
@@ -341,7 +341,7 @@ export function HomePage() {
 
       {/* D. Free and BYOK Explanation */}
       <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 sm:p-10 grid lg:grid-cols-12 gap-8 items-center">
+        <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 sm:p-10 grid lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-7">
             <div className="inline-flex items-center gap-2 text-xs font-medium text-blue-600 dark:text-cyan-400">
               <KeyRound className="w-4 h-4" />
@@ -355,13 +355,13 @@ export function HomePage() {
             </p>
           </div>
           <div className="lg:col-span-5 space-y-3 text-sm text-slate-700 dark:text-slate-300">
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#070B14] border border-slate-200 dark:border-[#1F2A44]">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#242B3D]">
               <div className="font-semibold text-slate-900 dark:text-white">What stays free</div>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                 Every studio, editor, project save, and TXT / PDF / DOCX / PNG / WAV / Video export.
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#070B14] border border-slate-200 dark:border-[#1F2A44]">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#242B3D]">
               <div className="font-semibold text-slate-900 dark:text-white">How we sustain the platform</div>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                 Non-intrusive clearly labeled placements, disclosed affiliates, sponsorships, and optional school/business licensing.
@@ -372,7 +372,7 @@ export function HomePage() {
       </section>
 
       {/* E. FAQ */}
-      <section className="border-t border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0B1120] py-16">
+      <section className="border-t border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#10141F] py-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6">
           <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white text-center">
             Frequently Asked Questions
@@ -383,7 +383,7 @@ export function HomePage() {
               return (
                 <div
                   key={item.q}
-                  className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#0F1629]"
+                  className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#141925]"
                 >
                   <button
                     type="button"

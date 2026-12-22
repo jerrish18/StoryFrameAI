@@ -288,7 +288,7 @@ export function VideoStudioPage() {
   if (!activeProject) {
     return (
       <StudioLayout title="Video Studio">
-        <div className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-8 text-center max-w-lg mx-auto">
+        <div className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-8 text-center max-w-lg mx-auto">
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">No Video Project Active</h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             Create a project or open a storyboard to arrange frames, preview the sequence, and render frame-exact MP4 videos with merged narration.
@@ -296,7 +296,7 @@ export function VideoStudioPage() {
           <button
             type="button"
             onClick={() => void createEmptyProject('video', 'New Video Project')}
-            className="mt-5 px-4 py-2 text-sm font-semibold rounded-lg bg-violet-600 text-white"
+            className="mt-5 px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 text-white"
           >
             Create Video Project
           </button>
@@ -700,7 +700,7 @@ export function VideoStudioPage() {
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Link
               to="/app/free-audio"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-700 dark:text-slate-200 hover:border-cyan-500/50 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] text-slate-700 dark:text-slate-200 hover:border-cyan-500/50 whitespace-nowrap"
             >
               <Headphones className="w-3.5 h-3.5 text-cyan-500" />
               <span>Free Audio Library</span>
@@ -721,7 +721,7 @@ export function VideoStudioPage() {
                 type="button"
                 disabled={!includedScenes.length}
                 onClick={() => void handleRenderMp4()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-40 whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-40 whitespace-nowrap"
               >
                 <Film className="w-4 h-4" />
                 Render & Export MP4 ({includedScenes.length})
@@ -737,7 +737,7 @@ export function VideoStudioPage() {
         )}
 
         {rendering && (
-          <div className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4 space-y-2">
+          <div className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-4 space-y-2">
             <div className="flex items-center justify-between text-xs tabular-nums">
               <span className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-500" />
@@ -745,9 +745,9 @@ export function VideoStudioPage() {
               </span>
               <span className="font-semibold text-slate-900 dark:text-white">{progress.percent}%</span>
             </div>
-            <div className="h-2 rounded-full bg-slate-200 dark:bg-[#070B14] overflow-hidden">
+            <div className="h-2 rounded-full bg-slate-200 dark:bg-[#0B0F19] overflow-hidden">
               <div
-                className="h-full bg-violet-600 transition-all"
+                className="h-full bg-indigo-600 transition-all"
                 style={{ width: `${progress.percent}%` }}
               />
             </div>
@@ -758,7 +758,7 @@ export function VideoStudioPage() {
         )}
 
         {/* Complete Sequence Filmstrip Preview */}
-        <section className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4 space-y-3">
+        <section className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
               Final Video Sequence Preview ({includedScenes.length} of {scenes.length} selected · ~{totalSec}s)
@@ -769,7 +769,7 @@ export function VideoStudioPage() {
           </div>
 
           {includedScenes.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#1F2A44] py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+            <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#242B3D] py-6 text-center text-xs text-slate-500 dark:text-slate-400">
               No frames selected for video. Check “Include” on any scene below or add new image frames.
             </div>
           ) : (
@@ -789,13 +789,13 @@ export function VideoStudioPage() {
                     }}
                     className={`w-36 shrink-0 text-left rounded-xl border overflow-hidden transition-all ${
                       isActive
-                        ? 'border-violet-500 ring-2 ring-violet-500/35 bg-violet-500/5'
-                        : 'border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] hover:border-cyan-500/50'
+                        ? 'border-indigo-500 ring-2 ring-indigo-500/35 bg-indigo-500/5'
+                        : 'border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] hover:border-cyan-500/50'
                     }`}
                   >
                     <div className="aspect-video bg-slate-900 relative overflow-hidden flex items-center justify-center">
                       {imgUrl ? (
-                        <img src={imgUrl} alt={sc.title} className="w-full h-full object-cover" />
+                        <img src={imgUrl} alt={sc.title} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                       ) : (
                         <ImageIcon className="w-5 h-5 text-slate-500" />
                       )}
@@ -827,7 +827,7 @@ export function VideoStudioPage() {
         <div className="grid lg:grid-cols-12 gap-6">
           {/* Preview Canvas & Settings */}
           <div className="lg:col-span-6 space-y-4">
-            <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4 space-y-3">
+            <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                 <span>
                   Frame {includedScenes.length ? safePreviewIdx + 1 : 0} of {includedScenes.length} · {settings.aspectRatio}
@@ -852,7 +852,7 @@ export function VideoStudioPage() {
                       setPreviewIdx((p) => Math.max(0, p - 1));
                     }}
                     aria-label="Previous frame"
-                    className="p-2 rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-200 hover:border-violet-500/50 disabled:opacity-35"
+                    className="p-2 rounded-lg border border-slate-200 dark:border-[#242B3D] text-slate-700 dark:text-slate-200 hover:border-indigo-500/50 disabled:opacity-35"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -860,7 +860,7 @@ export function VideoStudioPage() {
                     type="button"
                     onClick={() => (isPlayingPreview ? stopLivePreview() : startLivePreview(0))}
                     disabled={!includedScenes.length}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-40 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-40 whitespace-nowrap"
                   >
                     {isPlayingPreview ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                     {isPlayingPreview ? 'Stop Preview' : 'Play Sequence with Audio'}
@@ -873,7 +873,7 @@ export function VideoStudioPage() {
                       setPreviewIdx((p) => Math.min(includedScenes.length - 1, p + 1));
                     }}
                     aria-label="Next frame"
-                    className="p-2 rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-200 hover:border-violet-500/50 disabled:opacity-35"
+                    className="p-2 rounded-lg border border-slate-200 dark:border-[#242B3D] text-slate-700 dark:text-slate-200 hover:border-indigo-500/50 disabled:opacity-35"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -884,7 +884,7 @@ export function VideoStudioPage() {
               </div>
 
               {exportedVideoUrl && (
-                <div className="pt-3 border-t border-slate-200 dark:border-[#1F2A44] space-y-2">
+                <div className="pt-3 border-t border-slate-200 dark:border-[#242B3D] space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                     <span className="inline-flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4" />
@@ -907,7 +907,7 @@ export function VideoStudioPage() {
             </div>
 
             {/* Format, Transitions, Full-Story Audio & Background Music */}
-            <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 grid sm:grid-cols-2 gap-4">
+            <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 grid sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   Aspect Ratio
@@ -915,7 +915,7 @@ export function VideoStudioPage() {
                 <select
                   value={settings.aspectRatio}
                   onChange={(e) => updateSettings({ aspectRatio: e.target.value as VideoSettings['aspectRatio'] })}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 >
                   <option value="16:9">16:9 Landscape (1280×720)</option>
                   <option value="9:16">9:16 Vertical (720×1280)</option>
@@ -930,7 +930,7 @@ export function VideoStudioPage() {
                 <select
                   value={settings.transition}
                   onChange={(e) => updateSettings({ transition: e.target.value as VideoSettings['transition'] })}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 >
                   <option value="fade">Smooth Crossfade</option>
                   <option value="slide">Horizontal Slide</option>
@@ -949,7 +949,7 @@ export function VideoStudioPage() {
                       audioMixMode: e.target.value as VideoSettings['audioMixMode'],
                     })
                   }
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 >
                   <option value="both">Both (Per-Scene + Full-Story)</option>
                   <option value="per_scene">Per-Scene Narration Only</option>
@@ -962,7 +962,7 @@ export function VideoStudioPage() {
                   type="checkbox"
                   checked={settings.autoFitDurations !== false}
                   onChange={(e) => updateSettings({ autoFitDurations: e.target.checked })}
-                  className="accent-violet-600 mt-0.5"
+                  className="accent-indigo-600 mt-0.5"
                 />
                 <span>
                   Auto-extend frames to fit narration
@@ -977,7 +977,7 @@ export function VideoStudioPage() {
                   type="checkbox"
                   checked={settings.showCaptions}
                   onChange={(e) => updateSettings({ showCaptions: e.target.checked })}
-                  className="accent-violet-600"
+                  className="accent-indigo-600"
                 />
                 Burn-in Narration Captions
               </label>
@@ -987,19 +987,19 @@ export function VideoStudioPage() {
                   type="checkbox"
                   checked={settings.showTextOverlay}
                   onChange={(e) => updateSettings({ showTextOverlay: e.target.checked })}
-                  className="accent-violet-600"
+                  className="accent-indigo-600"
                 />
                 Show Scene Title Overlay
               </label>
 
               {/* Full-Story Master Narration Track */}
-              <div className="sm:col-span-2 pt-3 border-t border-slate-200 dark:border-[#1F2A44] space-y-2">
+              <div className="sm:col-span-2 pt-3 border-t border-slate-200 dark:border-[#242B3D] space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                    <Volume2 className="w-3.5 h-3.5 text-violet-500" />
+                    <Volume2 className="w-3.5 h-3.5 text-indigo-500" />
                     <span>Full-Story Master Narration Track</span>
                   </div>
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] cursor-pointer hover:border-violet-500/50">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] cursor-pointer hover:border-indigo-500/50">
                     <Upload className="w-3 h-3" />
                     Upload Narration
                     <input
@@ -1017,7 +1017,7 @@ export function VideoStudioPage() {
                 <select
                   value={settings.fullStoryAudioAssetId || ''}
                   onChange={(e) => void handleSelectAudioOption(e.target.value, { kind: 'full_story' })}
-                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 >
                   <option value="">None (use per-scene narration clips only)</option>
                   {audioAssets.length > 0 && (
@@ -1051,7 +1051,7 @@ export function VideoStudioPage() {
               </div>
 
               {/* Background Music */}
-              <div className="sm:col-span-2 pt-3 border-t border-slate-200 dark:border-[#1F2A44] flex flex-wrap items-center justify-between gap-3">
+              <div className="sm:col-span-2 pt-3 border-t border-slate-200 dark:border-[#242B3D] flex flex-wrap items-center justify-between gap-3">
                 <div className="text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5 min-w-0">
                   <Music className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
                   <span className="truncate">Music: {settings.bgMusicName || 'None'}</span>
@@ -1066,10 +1066,10 @@ export function VideoStudioPage() {
                       step={0.05}
                       value={settings.bgMusicVolume ?? 0.25}
                       onChange={(e) => updateSettings({ bgMusicVolume: Number(e.target.value) })}
-                      className="ml-2 w-20 accent-violet-600 align-middle"
+                      className="ml-2 w-20 accent-indigo-600 align-middle"
                     />
                   </label>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] cursor-pointer hover:border-cyan-500/50">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] cursor-pointer hover:border-cyan-500/50">
                     <Upload className="w-3.5 h-3.5" />
                     Upload Music
                     <input
@@ -1089,13 +1089,13 @@ export function VideoStudioPage() {
           </div>
 
           {/* Right Scene Timeline & Full Management */}
-          <div className="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 space-y-3">
+          <div className="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
                 Scenes & Frames ({includedScenes.length}/{scenes.length} included)
               </h2>
               <div className="flex flex-wrap items-center gap-1.5">
-                <label className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-200 hover:border-cyan-500/60 cursor-pointer whitespace-nowrap">
+                <label className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-[#242B3D] text-slate-700 dark:text-slate-200 hover:border-cyan-500/60 cursor-pointer whitespace-nowrap">
                   <Images className="w-3 h-3 text-cyan-500" />
                   <span>Add Images</span>
                   <input
@@ -1112,7 +1112,7 @@ export function VideoStudioPage() {
                 <button
                   type="button"
                   onClick={addBlankScene}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 whitespace-nowrap"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Add Scene</span>
@@ -1121,7 +1121,7 @@ export function VideoStudioPage() {
             </div>
 
             {scenes.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pb-2 border-b border-slate-200 dark:border-[#1F2A44]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pb-2 border-b border-slate-200 dark:border-[#242B3D]">
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
@@ -1154,7 +1154,7 @@ export function VideoStudioPage() {
                     type="button"
                     disabled={scenes.length < 2}
                     onClick={handleShuffleScenes}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-200 hover:border-violet-500/60 disabled:opacity-40"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 dark:border-[#242B3D] text-slate-700 dark:text-slate-200 hover:border-indigo-500/60 disabled:opacity-40"
                   >
                     <Shuffle className="w-3 h-3" />
                     Shuffle
@@ -1219,8 +1219,8 @@ export function VideoStudioPage() {
                         isDropTarget
                           ? 'border-cyan-500 ring-2 ring-cyan-500/30 bg-cyan-500/5'
                           : isActivePreview
-                            ? 'border-violet-500 bg-violet-500/5'
-                            : 'border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]'
+                            ? 'border-indigo-500 bg-indigo-500/5'
+                            : 'border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]'
                       } ${included ? '' : 'opacity-60'}`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -1239,11 +1239,11 @@ export function VideoStudioPage() {
                             onChange={(e) => updateScene(sc.id, { includeInVideo: e.target.checked })}
                             aria-label={`Include ${sc.title} in video`}
                             title="Include this frame in final video"
-                            className="accent-violet-600 shrink-0"
+                            className="accent-indigo-600 shrink-0"
                           />
-                          <div className="w-12 h-8 rounded bg-slate-900 overflow-hidden shrink-0 flex items-center justify-center border border-slate-200 dark:border-[#1F2A44]">
+                          <div className="w-12 h-8 rounded bg-slate-900 overflow-hidden shrink-0 flex items-center justify-center border border-slate-200 dark:border-[#242B3D]">
                             {imgUrl ? (
-                              <img src={imgUrl} alt="" className="w-full h-full object-cover" />
+                              <img src={imgUrl} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                             ) : (
                               <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
                             )}
@@ -1269,8 +1269,8 @@ export function VideoStudioPage() {
                             aria-label={`Edit ${sc.title}`}
                             className={`p-1 rounded ${
                               isExpanded
-                                ? 'text-violet-600 bg-violet-500/15'
-                                : 'text-slate-500 hover:text-violet-500'
+                                ? 'text-indigo-600 bg-indigo-500/15'
+                                : 'text-slate-500 hover:text-indigo-500'
                             }`}
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -1308,14 +1308,14 @@ export function VideoStudioPage() {
                       {isExpanded && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="p-2.5 rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] space-y-2"
+                          className="p-2.5 rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] space-y-2"
                         >
                           <div>
                             <label className="block text-[10px] font-medium text-slate-500 mb-0.5">Frame Title</label>
                             <input
                               value={sc.title}
                               onChange={(e) => updateScene(sc.id, { title: e.target.value })}
-                              className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                              className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                             />
                           </div>
                           <div>
@@ -1327,7 +1327,7 @@ export function VideoStudioPage() {
                               value={sc.narration}
                               onChange={(e) => updateScene(sc.id, { narration: e.target.value })}
                               placeholder="Caption displayed on screen for this frame..."
-                              className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                              className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                             />
                           </div>
                           <div>
@@ -1335,7 +1335,7 @@ export function VideoStudioPage() {
                             <input
                               value={sc.dialogue}
                               onChange={(e) => updateScene(sc.id, { dialogue: e.target.value })}
-                              className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                              className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                             />
                           </div>
                         </div>
@@ -1357,12 +1357,12 @@ export function VideoStudioPage() {
                             step={0.5}
                             value={sanitizeDurationSec(sc.durationSec, 6)}
                             onChange={(e) => updateScene(sc.id, { durationSec: sanitizeDurationSec(e.target.value, 6) })}
-                            className="w-16 px-2 py-1 rounded border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] tabular-nums"
+                            className="w-16 px-2 py-1 rounded border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] tabular-nums"
                           />
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                          <label className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] cursor-pointer hover:border-cyan-500/50">
+                          <label className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] cursor-pointer hover:border-cyan-500/50">
                             <Upload className="w-3 h-3" />
                             <span>{sc.mediaAssetId ? 'Replace Image' : 'Add Image'}</span>
                             <input
@@ -1382,7 +1382,7 @@ export function VideoStudioPage() {
                               onClick={() => updateScene(sc.id, { mediaAssetId: undefined })}
                               title="Remove image"
                               aria-label="Remove frame image"
-                              className="p-1.5 rounded border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-500 hover:text-rose-500"
+                              className="p-1.5 rounded border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] text-slate-500 hover:text-rose-500"
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -1397,7 +1397,7 @@ export function VideoStudioPage() {
                           onChange={(e) =>
                             void handleSelectAudioOption(e.target.value, { kind: 'scene', sceneId: sc.id })
                           }
-                          className="flex-1 min-w-0 px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-900 dark:text-white"
+                          className="flex-1 min-w-0 px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] text-slate-900 dark:text-white"
                         >
                           <option value="">No scene narration attached</option>
                           {audioAssets.length > 0 && (
@@ -1421,7 +1421,7 @@ export function VideoStudioPage() {
                         </select>
                         <label
                           title="Upload narration audio for this frame"
-                          className="inline-flex items-center px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] cursor-pointer shrink-0 hover:border-violet-500/50"
+                          className="inline-flex items-center px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] cursor-pointer shrink-0 hover:border-indigo-500/50"
                         >
                           <Upload className="w-3 h-3" />
                           <input

@@ -10,6 +10,7 @@ export const PROVIDER_IDS = [
   'pollinations',
   'github',
   'huggingface',
+  'aihorde',
 ] as const;
 
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -325,6 +326,30 @@ export const PROVIDERS: ProviderMetadata[] = [
       defaultLimit: null,
       supportsLiveHeaders: false,
       summary: 'Monthly free credits',
+    },
+  },
+  {
+    id: 'aihorde',
+    name: 'AI Horde',
+    shortName: 'AI Horde',
+    categoryLabels: ['Image Generation (Default Free)'],
+    requiresAccountId: false,
+    optionalKey: true,
+    keyPlaceholder: 'Optional AI Horde API key (leave empty for free anonymous)',
+    keyPortalUrl: 'https://aihorde.net/register',
+    docsUrl: 'https://aihorde.net/docs/',
+    freeTierSummary:
+      'Default no-key image generation via volunteer community GPUs. Anonymous access is rate-limited to 20 completed images/day per account; queue times vary with worker availability.',
+    billingNotice:
+      'Free anonymous access requires no credit card. Optional free AI Horde keys improve queue priority.',
+    limitSpec: {
+      windowType: 'rpd',
+      windowLabel: 'Daily free allowance',
+      unit: 'img',
+      defaultLimit: 20,
+      rpdLimit: 20,
+      supportsLiveHeaders: false,
+      summary: '20 free/day (default)',
     },
   },
 ];
@@ -1078,6 +1103,24 @@ export const MODEL_REGISTRY: ModelCapability[] = [
   // =====================================
   // IMAGE GENERATION MODELS
   // =====================================
+  {
+    id: 'auto',
+    provider: 'aihorde',
+    providerName: 'AI Horde (Default Free)',
+    label: 'AI Horde Auto (Best Available)',
+    task: 'image',
+    description: 'No API key required. Routes automatically to the fastest active free community worker.',
+    freeTierAvailable: true,
+    requiresUserKey: false,
+    optionalKey: true,
+    billingNote: 'Free anonymous queue (up to 20 completed images/day). Optional key improves queue priority.',
+    availability: 'available',
+    supportedLanguages: [{ code: 'English', label: 'English' }],
+    supportedOutputFormats: ['WebP', 'PNG', 'JPEG'],
+    supportedAspectRatios: ['16:9', '1:1', '4:3', '3:4', '9:16'],
+    supportedResolutions: ['Standard'],
+    lastVerified: LAST_VERIFIED,
+  },
   {
     id: 'black-forest-labs/FLUX.1-schnell',
     provider: 'huggingface',

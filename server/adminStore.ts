@@ -1,3 +1,6 @@
+import { redactApiSecrets } from './keyVault.ts';
+import { getAiHordeDailyLimit, setAiHordeDailyLimit } from './aiHorde.ts';
+
 export interface ServerErrorLog {
   id: string;
   timestamp: string;
@@ -29,10 +32,7 @@ export function incrementRateLimitCounter(): void {
 
 export function recordSafeError(route: string, err: unknown): void {
   const raw = err instanceof Error ? err.message : String(err);
-  // Redact any accidental credential substrings
-  const sanitized = raw
-    .replace(/AIza[A-Za-z0-9_-]{10,}|hf_[A-Za-z0-9]{10,}|sk-[A-Za-z0-9]{10,}/g, '[REDACTED]')
-    .slice(0, 260);
+  const sanitized = redactApiSecrets(raw).slice(0, 260);
   errorLogs.unshift({
     id: `err_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     timestamp: new Date().toISOString(),
@@ -57,12 +57,22 @@ export function addContactSubmission(sub: Omit<ContactSubmission, 'id' | 'create
   return entry;
 }
 
+export function updateAdminRuntimeSettings(input: { aiHordeDailyLimit?: number }) {
+  if (typeof input.aiHordeDailyLimit === 'number' && Number.isFinite(input.aiHordeDailyLimit)) {
+    setAiHordeDailyLimit(input.aiHordeDailyLimit);
+  }
+  return {
+    aiHordeDailyLimit: getAiHordeDailyLimit(),
+  };
+}
+
 export function getAdminRuntimeOverview() {
   return {
     uptimeSeconds: Math.floor(process.uptime()),
     totalRequestsHandled,
     rateLimitHits,
     geminiServerConfigured: Boolean(process.env.GEMINI_API_KEY),
+    aiHordeDailyLimit: getAiHordeDailyLimit(),
     recentErrorLogs: errorLogs,
     contactSubmissions,
   };

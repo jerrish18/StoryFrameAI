@@ -30,11 +30,14 @@ import { CreateStoryPage } from './pages/studio/CreateStoryPage';
 import { DocumentToStoryPage } from './pages/studio/DocumentToStoryPage';
 import { StoryEditorPage } from './pages/studio/StoryEditorPage';
 import { StoryboardStudioPage } from './pages/studio/StoryboardStudioPage';
-import { ComicCreatorPage } from './pages/studio/ComicCreatorPage';
 import { StoryImageStudioPage } from './pages/studio/StoryImageStudioPage';
 import { TextToAudioStudioPage } from './pages/studio/TextToAudioStudioPage';
 import { FreeAudioGeneratorPage } from './pages/studio/FreeAudioGeneratorPage';
 import { VideoStudioPage } from './pages/studio/VideoStudioPage';
+import { BookWorkspacePage } from './pages/studio/BookWorkspacePage';
+import { MusicWorkspacePage } from './pages/studio/MusicWorkspacePage';
+import { MediaLibraryPage } from './pages/studio/MediaLibraryPage';
+import { NotFoundPage } from './pages/public/NotFoundPage';
 import {
   AccountProfilePage,
   ApiKeyVaultPage,
@@ -49,7 +52,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, authReady } = useAuth();
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#070B14] text-sm text-slate-500">
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0B0F19] text-sm text-slate-500">
         Loading workspace...
       </div>
     );
@@ -64,7 +67,7 @@ function RequireAdmin({ children }: { children: React.ReactNode }) {
   const { user, isAdmin, authReady } = useAuth();
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#070B14] text-sm text-slate-500">
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0B0F19] text-sm text-slate-500">
         Checking permissions...
       </div>
     );
@@ -101,17 +104,31 @@ export default function App() {
                   <Route path="/signin" element={<SignInPage />} />
                   <Route path="/signup" element={<SignUpPage />} />
 
-                  {/* Authenticated Studio Routes (15 Pages + Admin) */}
+                  {/* Authenticated Studio Routes */}
                   <Route path="/app" element={<RequireAuth><DashboardPage /></RequireAuth>} />
+
+                  {/* Primary Workspaces: Video, Book, Music */}
+                  <Route path="/app/video" element={<RequireAuth><VideoStudioPage /></RequireAuth>} />
+                  <Route path="/app/video/story" element={<RequireAuth><CreateStoryPage /></RequireAuth>} />
+                  <Route path="/app/video/edit" element={<RequireAuth><StoryEditorPage /></RequireAuth>} />
+                  <Route path="/app/video/scenes" element={<RequireAuth><StoryboardStudioPage /></RequireAuth>} />
+                  <Route path="/app/video/audio" element={<RequireAuth><TextToAudioStudioPage /></RequireAuth>} />
+                  <Route path="/app/video/export" element={<RequireAuth><VideoStudioPage /></RequireAuth>} />
+                  <Route path="/app/book" element={<RequireAuth><BookWorkspacePage /></RequireAuth>} />
+                  <Route path="/app/music" element={<RequireAuth><MusicWorkspacePage /></RequireAuth>} />
+
+                  {/* Legacy / Sub-Mode Routes */}
                   <Route path="/app/create" element={<RequireAuth><CreateStoryPage /></RequireAuth>} />
                   <Route path="/app/document-to-story" element={<RequireAuth><DocumentToStoryPage /></RequireAuth>} />
                   <Route path="/app/editor" element={<RequireAuth><StoryEditorPage /></RequireAuth>} />
                   <Route path="/app/storyboard" element={<RequireAuth><StoryboardStudioPage /></RequireAuth>} />
-                  <Route path="/app/comic" element={<RequireAuth><ComicCreatorPage /></RequireAuth>} />
+                  <Route path="/app/comic" element={<Navigate to="/app/book" replace />} />
                   <Route path="/app/images" element={<RequireAuth><StoryImageStudioPage /></RequireAuth>} />
                   <Route path="/app/audio" element={<RequireAuth><TextToAudioStudioPage /></RequireAuth>} />
                   <Route path="/app/free-audio" element={<RequireAuth><FreeAudioGeneratorPage /></RequireAuth>} />
-                  <Route path="/app/video" element={<RequireAuth><VideoStudioPage /></RequireAuth>} />
+
+                  {/* Workspace & Account */}
+                  <Route path="/app/media" element={<RequireAuth><MediaLibraryPage /></RequireAuth>} />
                   <Route path="/app/projects" element={<RequireAuth><MyProjectsPage /></RequireAuth>} />
                   <Route path="/app/templates" element={<RequireAuth><TemplatesPage /></RequireAuth>} />
                   <Route path="/app/vault" element={<RequireAuth><ApiKeyVaultPage /></RequireAuth>} />
@@ -120,8 +137,8 @@ export default function App() {
                   <Route path="/app/help" element={<RequireAuth><HelpFeedbackPage /></RequireAuth>} />
                   <Route path="/app/admin" element={<RequireAdmin><AdminPanelPage /></RequireAdmin>} />
 
-                  {/* Fallback */}
-                  <Route path="*" element={<Navigate to="/" replace />} />
+                  {/* 404 Not Found */}
+                  <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </BrowserRouter>
             </ProjectProvider>

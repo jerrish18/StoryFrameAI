@@ -6,6 +6,7 @@ export async function apiRequest<T>(
     method?: 'GET' | 'POST' | 'DELETE';
     body?: unknown;
     requireAuthToken?: boolean;
+    signal?: AbortSignal;
   } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
@@ -21,6 +22,7 @@ export async function apiRequest<T>(
     method: options.method || 'GET',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    signal: options.signal,
   });
 
   const payload = (await resp.json().catch(() => ({}))) as { error?: string; message?: string };

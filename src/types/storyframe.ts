@@ -9,7 +9,8 @@ export type ProviderId =
   | 'zai'
   | 'pollinations'
   | 'github'
-  | 'huggingface';
+  | 'huggingface'
+  | 'aihorde';
 
 export type QuotaWindowType = 'rpm' | 'rpd' | 'monthly' | 'neurons_daily' | 'tpm' | 'custom';
 export type ProjectType = 'story' | 'document' | 'storyboard' | 'comic' | 'image' | 'audio' | 'video';
@@ -51,11 +52,59 @@ export interface ComicPanel {
   colSpan?: number;
 }
 
+export type BookPageLayout =
+  | 'cover'
+  | 'image_top'
+  | 'split'
+  | 'full_text'
+  | 'full_image'
+  | 'comic';
+
 export interface ComicPage {
   id: string;
   pageNumber: number;
   layout: '2-panel' | '3-panel' | '4-panel' | '6-panel';
   panels: ComicPanel[];
+  title?: string;
+  bodyText?: string;
+  caption?: string;
+  mediaAssetId?: string;
+  bookLayout?: BookPageLayout;
+  imagePrompt?: string;
+}
+
+export type MusicPresetId =
+  | 'ambient'
+  | 'lofi'
+  | 'cinematic'
+  | 'piano'
+  | 'synthwave'
+  | 'acoustic';
+
+export type MusicScaleId = 'major' | 'minor' | 'pentatonic' | 'dorian' | 'lydian';
+
+export interface MusicTrackConfig {
+  source: 'synth' | 'upload';
+  preset: MusicPresetId;
+  bpm: number;
+  durationSec: number;
+  keyRoot: string;
+  scale: MusicScaleId;
+  density: number; // 0.2 - 1
+  padLevel: number; // 0 - 1
+  melodyLevel: number; // 0 - 1
+  bassLevel: number; // 0 - 1
+  rhythmLevel: number; // 0 - 1
+  trimStartSec: number;
+  trimEndSec: number;
+  fadeInSec: number;
+  fadeOutSec: number;
+  gain: number; // 0.1 - 2
+  playbackRate: number; // 0.5 - 2
+  filterCutoffHz: number; // 400 - 18000
+  audioAssetId?: string;
+  originalFilename?: string;
+  rawDurationSec?: number;
 }
 
 export interface VideoSettings {

@@ -6,12 +6,12 @@
     <title>StoryFrame AI — Turn Any Idea Into a Story</title>
     <meta
       name="description"
-      content="Create stories, comics, storyboards, images, narrated audio, and videos in one place. Start free and bring your own AI API keys anytime."
+      content="Create videos, illustrated books, and music in dedicated workspaces. Start free and bring your own AI API keys anytime."
     />
     <meta property="og:title" content="StoryFrame AI — Turn Any Idea Into a Story" />
     <meta
       property="og:description"
-      content="Transform documents, text, and ideas into illustrated stories, comics, narrated audio, and videos."
+      content="Three focused creative workspaces for Video, Illustrated Books, and Music."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -25,17 +25,19 @@
       (function () {
         try {
           var saved = localStorage.getItem('storyframe_theme');
+          var mode = saved === 'light' ? 'light' : 'dark';
           var root = document.documentElement;
-          if (saved === 'light') {
-            root.classList.remove('dark');
-          } else {
-            root.classList.add('dark');
-          }
-        } catch (e) {}
+          root.classList.toggle('dark', mode === 'dark');
+          root.dataset.theme = mode;
+          root.style.colorScheme = mode;
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+          document.documentElement.style.colorScheme = 'dark';
+        }
       })();
     </script>
   </head>
-  <body class="bg-slate-50 text-slate-900 dark:bg-[#070B14] dark:text-slate-100 antialiased selection:bg-violet-500/30">
+  <body class="bg-[var(--sf-canvas)] text-[var(--sf-text)] antialiased selection:bg-indigo-500/25">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

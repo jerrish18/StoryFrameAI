@@ -56,7 +56,7 @@ export function FeaturesPage() {
         </p>
         <div className="mt-10 grid md:grid-cols-2 gap-6">
           {features.map((f) => (
-            <div key={f.title} className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6">
+            <div key={f.title} className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6">
               <h2 className="text-xl font-semibold text-slate-900 dark:text-white">{f.title}</h2>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{f.summary}</p>
               <ul className="mt-4 space-y-2 text-sm text-slate-700 dark:text-slate-200">
@@ -115,8 +115,8 @@ export function HowItWorksPage() {
         </p>
         <div className="mt-10 space-y-5">
           {steps.map((s) => (
-            <div key={s.num} className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 flex gap-5">
-              <div className="font-mono-num text-lg font-bold text-violet-600 dark:text-cyan-400 shrink-0">
+            <div key={s.num} className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 flex gap-5">
+              <div className="font-mono-num text-lg font-bold text-indigo-600 dark:text-cyan-400 shrink-0">
                 {s.num}
               </div>
               <div>
@@ -129,7 +129,7 @@ export function HowItWorksPage() {
         <div className="mt-10">
           <Link
             to="/signup"
-            className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500"
+            className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500"
           >
             <span>Start Creating Free</span>
             <ArrowRight className="w-4 h-4" />
@@ -192,10 +192,10 @@ export function ExploreExamplesPage() {
                 key={ex.id}
                 type="button"
                 onClick={() => setSelectedId(ex.id)}
-                className={`text-left rounded-xl border overflow-hidden transition-colors bg-white dark:bg-[#0F1629] ${
+                className={`text-left rounded-xl border overflow-hidden transition-colors bg-white dark:bg-[#141925] ${
                   selectedId === ex.id
-                    ? 'border-violet-500 ring-1 ring-violet-500'
-                    : 'border-slate-200 dark:border-[#1F2A44] hover:border-slate-300 dark:hover:border-slate-600'
+                    ? 'border-indigo-500 ring-1 ring-indigo-500'
+                    : 'border-slate-200 dark:border-[#242B3D] hover:border-slate-300 dark:hover:border-slate-600'
                 }`}
               >
                 <div className="aspect-4/3 bg-slate-900">
@@ -212,7 +212,7 @@ export function ExploreExamplesPage() {
           </div>
 
           <div className="lg:col-span-5">
-            <div className="sticky top-24 rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6">
+            <div className="sticky top-24 rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6">
               <div className="text-xs font-medium text-cyan-600 dark:text-cyan-400">
                 {activeExample.label} · {activeExample.category}
               </div>
@@ -220,13 +220,13 @@ export function ExploreExamplesPage() {
                 {activeExample.title}
               </h2>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{activeExample.description}</p>
-              <div className="mt-5 p-4 rounded-xl bg-slate-50 dark:bg-[#070B14] border border-slate-200 dark:border-[#1F2A44] text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+              <div className="mt-5 p-4 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#242B3D] text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
                 {activeExample.sampleExcerpt}
               </div>
               <button
                 type="button"
                 onClick={() => void handleUseExample(activeExample.templateId)}
-                className="mt-6 w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500"
+                className="mt-6 w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500"
               >
                 <span>{user ? 'Open Editable Copy in Studio' : 'Sign Up Free to Remix Example'}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -252,13 +252,13 @@ export function AboutPage() {
           </p>
         </div>
         <div className="grid sm:grid-cols-2 gap-6">
-          <div className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6">
+          <div className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6">
             <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Keep the Core Platform Free</h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               We never lock writing, storyboarding, comic layout, or exports behind paid tiers. Revenue comes from transparent, non-disruptive sponsorships, disclosed affiliates, and optional team or school licensing.
             </p>
           </div>
-          <div className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6">
+          <div className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6">
             <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Education & Organization Licensing</h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               Schools, libraries, and creative agencies looking for custom branding, shared team templates, or private deployments can reach out via our Contact page.
@@ -307,12 +307,12 @@ export function HelpCenterPage() {
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}
             placeholder="Search guides (PDF, BYOK vault, TTS voices, video export)..."
-            className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500"
+            className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
         <div className="mt-8 space-y-4">
           {filtered.map((a) => (
-            <div key={a.title} className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6">
+            <div key={a.title} className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6">
               <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{a.title}</h2>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{a.body}</p>
             </div>
@@ -354,7 +354,7 @@ export function FaqPage() {
           {faqs.map((f, idx) => {
             const open = openIdx === idx;
             return (
-              <div key={f.q} className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]">
+              <div key={f.q} className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]">
                 <button
                   type="button"
                   onClick={() => setOpenIdx(open ? null : idx)}
@@ -452,13 +452,13 @@ export function ContactPage() {
             <button
               type="button"
               onClick={() => setSentId(null)}
-              className="mt-4 px-4 py-2 text-sm font-medium rounded-lg bg-violet-600 text-white"
+              className="mt-4 px-4 py-2 text-sm font-medium rounded-lg bg-indigo-600 text-white"
             >
               Send another inquiry
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-8 space-y-4 rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6">
+          <form onSubmit={handleSubmit} className="mt-8 space-y-4 rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6">
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Name</label>
               <input
@@ -466,7 +466,7 @@ export function ContactPage() {
                 minLength={2}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
             <div>
@@ -476,7 +476,7 @@ export function ContactPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
             <div>
@@ -484,7 +484,7 @@ export function ContactPage() {
               <select
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               >
                 <option>General Support</option>
                 <option>Education / School Licensing</option>
@@ -501,13 +501,13 @@ export function ContactPage() {
                 rows={5}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+              className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               {submitting ? 'Sending...' : 'Send Message'}
             </button>

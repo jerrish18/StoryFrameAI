@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2, Sparkles } from 'lucide-react';
 import { StudioLayout } from '../../components/StudioLayout';
+import { VideoStepSwitcher } from '../../components/VideoStepSwitcher';
 import { ModelSelectWithQuota } from '../../components/ModelSelectWithQuota';
 import { useAuth } from '../../context/AuthContext';
 import { useProjects } from '../../context/ProjectContext';
@@ -149,8 +150,8 @@ export function CreateStoryPage() {
         providerMeta: result.providerMeta,
       });
 
-      notify('Story generated and saved to your workspace.', 'success');
-      navigate('/app/editor');
+      notify('Story generated and saved to your Video workspace.', 'success');
+      navigate('/app/video/edit');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Story generation failed.');
     } finally {
@@ -159,13 +160,16 @@ export function CreateStoryPage() {
   };
 
   return (
-    <StudioLayout title="Create Story">
+    <StudioLayout title="Video — Story" domain="video">
       <div className="max-w-4xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">AI Story Generator</h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            Turn an idea into a complete story with plot structure, character sheets, narration script, and storyboard scenes using any of 10+ free-tier AI providers.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Create Video Story</h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              Turn an idea into a complete script, character sheets, narration text, and storyboard scenes.
+            </p>
+          </div>
+          <VideoStepSwitcher group="story" />
         </div>
 
         {errorMsg && (
@@ -176,7 +180,7 @@ export function CreateStoryPage() {
 
         <form
           onSubmit={handleGenerate}
-          className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 space-y-5"
+          className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 space-y-5"
         >
           <div>
             <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
@@ -188,7 +192,7 @@ export function CreateStoryPage() {
               value={idea}
               onChange={(e) => setIdea(e.target.value)}
               placeholder="Example: A clockmaker's apprentice discovers a brass pocket watch that pauses rainstorms for sixty seconds..."
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
             />
           </div>
 
@@ -215,7 +219,7 @@ export function CreateStoryPage() {
               <select
                 value={genre}
                 onChange={(e) => setGenre(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               >
                 {GENRES.map((g) => (
                   <option key={g}>{g}</option>
@@ -230,7 +234,7 @@ export function CreateStoryPage() {
               <select
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               >
                 {supportedLangs.map((l) => (
                   <option key={l.code} value={l.code}>
@@ -247,7 +251,7 @@ export function CreateStoryPage() {
               <select
                 value={length}
                 onChange={(e) => setLength(e.target.value as 'Short' | 'Medium' | 'Long' | 'Custom')}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               >
                 <option value="Short">Short (~450 words)</option>
                 <option value="Medium">Medium (~900 words)</option>
@@ -263,7 +267,7 @@ export function CreateStoryPage() {
               <input
                 value={audience}
                 onChange={(e) => setAudience(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
 
@@ -274,7 +278,7 @@ export function CreateStoryPage() {
               <input
                 value={tone}
                 onChange={(e) => setTone(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
 
@@ -288,7 +292,7 @@ export function CreateStoryPage() {
                 max={12}
                 value={sceneCount}
                 onChange={(e) => setSceneCount(Number(e.target.value))}
-                className="w-full accent-violet-600 mt-2"
+                className="w-full accent-indigo-600 mt-2"
               />
             </div>
           </div>
@@ -304,7 +308,7 @@ export function CreateStoryPage() {
                 max={3000}
                 value={customWordCount}
                 onChange={(e) => setCustomWordCount(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white font-mono-num"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white font-mono-num"
               />
             </div>
           )}
@@ -318,7 +322,7 @@ export function CreateStoryPage() {
                 value={mainCharacter}
                 onChange={(e) => setMainCharacter(e.target.value)}
                 placeholder="Name, age, defining trait..."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
             <div>
@@ -329,7 +333,7 @@ export function CreateStoryPage() {
                 value={setting}
                 onChange={(e) => setSetting(e.target.value)}
                 placeholder="Time period, place, atmosphere..."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
             <div className="sm:col-span-2">
@@ -340,7 +344,7 @@ export function CreateStoryPage() {
                 value={desiredEnding}
                 onChange={(e) => setDesiredEnding(e.target.value)}
                 placeholder="Hopeful, bittersweet, twist..."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
           </div>
@@ -353,14 +357,14 @@ export function CreateStoryPage() {
               value={additionalInstructions}
               onChange={(e) => setAdditionalInstructions(e.target.value)}
               placeholder="Include dialogue cues, avoid violence, focus on visual imagery..."
-              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
             />
           </div>
 
           <button
             type="submit"
             disabled={generating}
-            className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
           >
             {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
             <span>{generating ? 'Generating Story & Scenes...' : 'Generate Story'}</span>

@@ -223,6 +223,22 @@ export async function testVaultKey(
       if (!resp.ok) {
         throw new Error(`Cloudflare API returned HTTP ${resp.status}`);
       }
+    } else if (provider === 'aihorde') {
+      const resp = await fetch('https://aihorde.net/api/v2/find_user', {
+        method: 'GET',
+        headers: {
+          apikey: apiKey,
+          'Client-Agent':
+            process.env.AI_HORDE_CLIENT_AGENT?.trim() ||
+            'StoryFrameAI:1.0.0:https://storyframe-ai.ai.studio',
+        },
+        signal: AbortSignal.timeout(15_000),
+      });
+      capturedHeaders = resp.headers;
+      capturedStatus = resp.status;
+      if (!resp.ok) {
+        throw new Error(`AI Horde returned HTTP ${resp.status}`);
+      }
     } else {
       const endpoint = VERIFY_ENDPOINTS[provider];
       if (!endpoint) {

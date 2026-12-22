@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileUp, Loader2, Sparkles } from 'lucide-react';
 import { StudioLayout } from '../../components/StudioLayout';
+import { VideoStepSwitcher } from '../../components/VideoStepSwitcher';
 import { ModelSelectWithQuota } from '../../components/ModelSelectWithQuota';
 import { useAuth } from '../../context/AuthContext';
 import { useProjects } from '../../context/ProjectContext';
@@ -176,8 +177,8 @@ export function DocumentToStoryPage() {
         providerMeta: result.providerMeta,
       });
 
-      notify('Document converted into a structured story.', 'success');
-      navigate('/app/editor');
+      notify('Document converted into a Video story.', 'success');
+      navigate('/app/video/edit');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Story generation failed.');
     } finally {
@@ -186,13 +187,16 @@ export function DocumentToStoryPage() {
   };
 
   return (
-    <StudioLayout title="Document to Story">
+    <StudioLayout title="Video — Upload Document" domain="video">
       <div className="max-w-5xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Document to Story Engine</h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            Upload a PDF, Word (.docx), TXT file, or image containing text. Inspect extracted content, choose Faithful or Creative adaptation, and generate a structured story.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Document to Video Story</h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              Upload a PDF, Word (.docx), TXT file, or image containing text, inspect it, and turn it into scenes.
+            </p>
+          </div>
+          <VideoStepSwitcher group="story" />
         </div>
 
         {errorMsg && (
@@ -202,7 +206,7 @@ export function DocumentToStoryPage() {
         )}
 
         <form onSubmit={handleGenerate} className="space-y-6">
-          <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 space-y-4">
+          <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-slate-900 dark:text-white">
@@ -212,7 +216,7 @@ export function DocumentToStoryPage() {
                   Supports PDF, DOCX, TXT, PNG, JPEG, and WebP (max 10 MB)
                 </p>
               </div>
-              <label className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#1F2A44] hover:bg-slate-100 dark:hover:bg-[#151E33] cursor-pointer whitespace-nowrap">
+              <label className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#242B3D] hover:bg-slate-100 dark:hover:bg-[#1C2232] cursor-pointer whitespace-nowrap">
                 {extracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileUp className="w-4 h-4" />}
                 <span>{extracting ? 'Extracting...' : 'Choose File'}</span>
                 <input
@@ -233,11 +237,11 @@ export function DocumentToStoryPage() {
               value={extractedText}
               onChange={(e) => setExtractedText(e.target.value)}
               placeholder="Extracted document text will appear here. You can also paste lecture notes, articles, or manuscripts directly..."
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
             />
           </div>
 
-          <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 space-y-5">
+          <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 space-y-5">
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
               02. Adaptation Mode & Story Configuration
             </h2>
@@ -248,8 +252,8 @@ export function DocumentToStoryPage() {
                 onClick={() => setFidelity('faithful')}
                 className={`p-4 rounded-xl border text-left transition-colors ${
                   fidelity === 'faithful'
-                    ? 'border-violet-500 bg-violet-500/10'
-                    : 'border-slate-200 dark:border-[#1F2A44] hover:bg-slate-50 dark:hover:bg-[#151E33]'
+                    ? 'border-indigo-500 bg-indigo-500/10'
+                    : 'border-slate-200 dark:border-[#242B3D] hover:bg-slate-50 dark:hover:bg-[#1C2232]'
                 }`}
               >
                 <div className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -264,8 +268,8 @@ export function DocumentToStoryPage() {
                 onClick={() => setFidelity('creative')}
                 className={`p-4 rounded-xl border text-left transition-colors ${
                   fidelity === 'creative'
-                    ? 'border-violet-500 bg-violet-500/10'
-                    : 'border-slate-200 dark:border-[#1F2A44] hover:bg-slate-50 dark:hover:bg-[#151E33]'
+                    ? 'border-indigo-500 bg-indigo-500/10'
+                    : 'border-slate-200 dark:border-[#242B3D] hover:bg-slate-50 dark:hover:bg-[#1C2232]'
                 }`}
               >
                 <div className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -285,7 +289,7 @@ export function DocumentToStoryPage() {
                 <select
                   value={style}
                   onChange={(e) => setStyle(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 >
                   {STORY_STYLES.map((s) => (
                     <option key={s}>{s}</option>
@@ -300,7 +304,7 @@ export function DocumentToStoryPage() {
                 <select
                   value={length}
                   onChange={(e) => setLength(e.target.value as 'Short' | 'Medium' | 'Long' | 'Custom')}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 >
                   <option value="Short">Short</option>
                   <option value="Medium">Medium</option>
@@ -316,7 +320,7 @@ export function DocumentToStoryPage() {
                 <input
                   value={audience}
                   onChange={(e) => setAudience(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 />
               </div>
 
@@ -327,7 +331,7 @@ export function DocumentToStoryPage() {
                 <select
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 >
                   {supportedLangs.map((l) => (
                     <option key={l.code} value={l.code}>
@@ -344,7 +348,7 @@ export function DocumentToStoryPage() {
                 <input
                   value={tone}
                   onChange={(e) => setTone(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 />
               </div>
 
@@ -358,7 +362,7 @@ export function DocumentToStoryPage() {
                   max={15}
                   value={sceneCount}
                   onChange={(e) => setSceneCount(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white font-mono-num"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white font-mono-num"
                 />
               </div>
 
@@ -372,7 +376,7 @@ export function DocumentToStoryPage() {
                   max={10}
                   value={characterCount}
                   onChange={(e) => setCharacterCount(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white font-mono-num"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white font-mono-num"
                 />
               </div>
 
@@ -383,7 +387,7 @@ export function DocumentToStoryPage() {
                 <input
                   value={narrationStyle}
                   onChange={(e) => setNarrationStyle(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 />
               </div>
             </div>
@@ -399,7 +403,7 @@ export function DocumentToStoryPage() {
                   max={3000}
                   value={customWordCount}
                   onChange={(e) => setCustomWordCount(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white font-mono-num"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white font-mono-num"
                 />
               </div>
             )}
@@ -423,7 +427,7 @@ export function DocumentToStoryPage() {
               <button
                 type="submit"
                 disabled={generating}
-                className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
               >
                 {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                 <span>{generating ? 'Converting Document...' : 'Generate Story from Document'}</span>

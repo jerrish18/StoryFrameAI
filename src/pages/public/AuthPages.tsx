@@ -93,7 +93,7 @@ export function SignInPage() {
   return (
     <PublicLayout>
       <div className="max-w-md mx-auto px-4 py-16">
-        <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 sm:p-8">
+        <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 sm:p-8">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
             {forgotMode ? 'Reset your password' : 'Sign in to StoryFrame AI'}
           </h1>
@@ -115,14 +115,14 @@ export function SignInPage() {
                 type="button"
                 disabled={busy}
                 onClick={handleGoogle}
-                className="mt-6 w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+                className="mt-6 w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
               >
                 {busy ? 'Opening Google Sign-In...' : 'Continue with Google (Recommended)'}
               </button>
               <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
-                <div className="h-px flex-1 bg-slate-200 dark:bg-[#1F2A44]" />
+                <div className="h-px flex-1 bg-slate-200 dark:bg-[#242B3D]" />
                 <span>or with email</span>
-                <div className="h-px flex-1 bg-slate-200 dark:bg-[#1F2A44]" />
+                <div className="h-px flex-1 bg-slate-200 dark:bg-[#242B3D]" />
               </div>
             </>
           )}
@@ -137,7 +137,7 @@ export function SignInPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
 
@@ -161,7 +161,7 @@ export function SignInPage() {
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 />
               </div>
             )}
@@ -169,7 +169,7 @@ export function SignInPage() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+              className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               {busy ? 'Please wait...' : forgotMode ? 'Send Reset Link' : 'Sign In'}
             </button>
@@ -239,7 +239,7 @@ export function SignUpPage() {
   return (
     <PublicLayout>
       <div className="max-w-md mx-auto px-4 py-16">
-        <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 sm:p-8">
+        <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 sm:p-8">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
             Start Creating Free
           </h1>
@@ -257,15 +257,15 @@ export function SignUpPage() {
             type="button"
             disabled={busy}
             onClick={handleGoogle}
-            className="mt-6 w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+            className="mt-6 w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
           >
             {busy ? 'Opening Google Sign-In...' : 'Sign up with Google (Recommended)'}
           </button>
 
           <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
-            <div className="h-px flex-1 bg-slate-200 dark:bg-[#1F2A44]" />
+            <div className="h-px flex-1 bg-slate-200 dark:bg-[#242B3D]" />
             <span>or register with email</span>
-            <div className="h-px flex-1 bg-slate-200 dark:bg-[#1F2A44]" />
+            <div className="h-px flex-1 bg-slate-200 dark:bg-[#242B3D]" />
           </div>
 
           <form onSubmit={handleSignUp} className="space-y-4">
@@ -278,7 +278,7 @@ export function SignUpPage() {
                 minLength={2}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
             <div>
@@ -290,7 +290,7 @@ export function SignUpPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
             <div>
@@ -303,14 +303,14 @@ export function SignUpPage() {
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
 
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+              className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               {busy ? 'Creating Account...' : 'Create Free Account'}
             </button>

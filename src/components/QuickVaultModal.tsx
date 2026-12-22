@@ -77,7 +77,7 @@ export function QuickVaultModal({
       aria-modal="true"
       aria-labelledby="quick-vault-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 shadow-2xl space-y-5">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 shadow-2xl space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="quick-vault-title" className="text-base font-semibold text-slate-900 dark:text-white">
@@ -91,13 +91,13 @@ export function QuickVaultModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#151E33]"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1C2232]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#070B14] border border-slate-200 dark:border-[#1F2A44] text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
+        <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#242B3D] text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
           <p>{provider.freeTierSummary}</p>
           <div className="flex items-center gap-3 pt-1">
             <a
@@ -139,7 +139,7 @@ export function QuickVaultModal({
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               placeholder={provider.keyPlaceholder}
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+              className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
             />
           </div>
 
@@ -159,7 +159,7 @@ export function QuickVaultModal({
                     ? 'Account ID stored (leave blank to keep)'
                     : '32-char Cloudflare Account ID'
                 }
-                className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
           )}
@@ -173,14 +173,14 @@ export function QuickVaultModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#151E33]"
+              className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1C2232]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
               <span>{busy ? 'Verifying...' : 'Save & Verify'}</span>

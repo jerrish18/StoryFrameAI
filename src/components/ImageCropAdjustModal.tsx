@@ -469,9 +469,9 @@ export function ImageCropAdjustModal({
       aria-modal="true"
       aria-label={title}
     >
-      <div className="w-full max-w-5xl max-h-[92vh] rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0B1120] shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-5xl max-h-[92vh] rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#10141F] shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#1F2A44] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#242B3D] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h2 className="text-base font-bold text-slate-900 dark:text-white truncate">
               {title}
@@ -486,17 +486,17 @@ export function ImageCropAdjustModal({
             type="button"
             onClick={onCancel}
             aria-label="Close image editor"
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#151E33]"
+            className="p-2 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1C2232]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto grid lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-[#1F2A44]">
+        <div className="flex-1 overflow-y-auto grid lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-[#242B3D]">
           {/* Left Interactive Crop Stage */}
-          <div className="lg:col-span-7 p-4 sm:p-5 flex flex-col gap-4 bg-slate-50 dark:bg-[#070B14]">
-            <div className="flex-1 min-h-[260px] flex flex-col items-center justify-center rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-slate-900/95 p-3 relative overflow-hidden">
+          <div className="lg:col-span-7 p-4 sm:p-5 flex flex-col gap-4 bg-slate-50 dark:bg-[#0B0F19]">
+            <div className="flex-1 min-h-[260px] flex flex-col items-center justify-center rounded-xl border border-slate-200 dark:border-[#242B3D] bg-slate-900/95 p-3 relative overflow-hidden">
               {loadError ? (
                 <div className="text-xs text-rose-300 text-center px-4">{loadError}</div>
               ) : !sourceImg ? (
@@ -538,8 +538,8 @@ export function ImageCropAdjustModal({
                     }}
                     className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors ${
                       aspectPreset === opt.id
-                        ? 'border-violet-500 bg-violet-600 text-white'
-                        : 'border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-700 dark:text-slate-300 hover:border-violet-500/50'
+                        ? 'border-indigo-500 bg-indigo-600 text-white'
+                        : 'border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] text-slate-700 dark:text-slate-300 hover:border-indigo-500/50'
                     }`}
                   >
                     {opt.label}
@@ -557,7 +557,7 @@ export function ImageCropAdjustModal({
                   }}
                   title="Rotate 90° clockwise"
                   aria-label="Rotate 90 degrees"
-                  className="p-2 rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-700 dark:text-slate-200 hover:border-cyan-500/50"
+                  className="p-2 rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] text-slate-700 dark:text-slate-200 hover:border-cyan-500/50"
                 >
                   <RotateCw className="w-3.5 h-3.5" />
                 </button>
@@ -569,7 +569,7 @@ export function ImageCropAdjustModal({
                   className={`p-2 rounded-lg border transition-colors ${
                     flipH
                       ? 'border-cyan-500 bg-cyan-500/15 text-cyan-600 dark:text-cyan-300'
-                      : 'border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-700 dark:text-slate-200'
+                      : 'border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   <FlipHorizontal className="w-3.5 h-3.5" />
@@ -582,7 +582,7 @@ export function ImageCropAdjustModal({
                   className={`p-2 rounded-lg border transition-colors ${
                     flipV
                       ? 'border-cyan-500 bg-cyan-500/15 text-cyan-600 dark:text-cyan-300'
-                      : 'border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-700 dark:text-slate-200'
+                      : 'border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   <FlipVertical className="w-3.5 h-3.5" />
@@ -592,7 +592,7 @@ export function ImageCropAdjustModal({
           </div>
 
           {/* Right Controls & Live Output Preview */}
-          <div className="lg:col-span-5 p-4 sm:p-5 space-y-5 bg-white dark:bg-[#0B1120]">
+          <div className="lg:col-span-5 p-4 sm:p-5 space-y-5 bg-white dark:bg-[#10141F]">
             {/* Final Output Preview */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
@@ -603,11 +603,11 @@ export function ImageCropAdjustModal({
                   </span>
                 )}
               </div>
-              <div className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-slate-100 dark:bg-[#070B14] p-3 flex items-center justify-center min-h-[120px]">
+              <div className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-slate-100 dark:bg-[#0B0F19] p-3 flex items-center justify-center min-h-[120px]">
                 {sourceImg ? (
                   <canvas
                     ref={previewCanvasRef}
-                    className="max-w-full max-h-[150px] rounded shadow-sm border border-slate-200 dark:border-[#1F2A44]"
+                    className="max-w-full max-h-[150px] rounded shadow-sm border border-slate-200 dark:border-[#242B3D]"
                   />
                 ) : (
                   <span className="text-[11px] text-slate-400">Preview ready after loading</span>
@@ -634,7 +634,7 @@ export function ImageCropAdjustModal({
                     step={0.05}
                     value={zoom}
                     onChange={(e) => setZoom(Number(e.target.value))}
-                    className="w-full accent-violet-600"
+                    className="w-full accent-indigo-600"
                   />
                 </label>
 
@@ -649,7 +649,7 @@ export function ImageCropAdjustModal({
                     max={150}
                     value={brightness}
                     onChange={(e) => setBrightness(Number(e.target.value))}
-                    className="w-full accent-violet-600"
+                    className="w-full accent-indigo-600"
                   />
                 </label>
 
@@ -664,7 +664,7 @@ export function ImageCropAdjustModal({
                     max={150}
                     value={contrast}
                     onChange={(e) => setContrast(Number(e.target.value))}
-                    className="w-full accent-violet-600"
+                    className="w-full accent-indigo-600"
                   />
                 </label>
 
@@ -686,7 +686,7 @@ export function ImageCropAdjustModal({
             </div>
 
             {/* Resize & Output Format */}
-            <div className="space-y-2.5 pt-3 border-t border-slate-200 dark:border-[#1F2A44]">
+            <div className="space-y-2.5 pt-3 border-t border-slate-200 dark:border-[#242B3D]">
               <div className="text-xs font-semibold text-slate-900 dark:text-white">Resize & Format</div>
               <div className="flex flex-wrap gap-1.5">
                 {RESIZE_PRESETS.map((p) => (
@@ -700,7 +700,7 @@ export function ImageCropAdjustModal({
                     className={`px-2 py-1 text-[11px] font-medium rounded border tabular-nums ${
                       !customWidth && resizeMaxWidth === p.maxWidth
                         ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
-                        : 'border-slate-200 dark:border-[#1F2A44] text-slate-600 dark:text-slate-300'
+                        : 'border-slate-200 dark:border-[#242B3D] text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     {p.label}
@@ -717,7 +717,7 @@ export function ImageCropAdjustModal({
                     placeholder={outputDims.w ? String(outputDims.w) : 'Width'}
                     value={customWidth}
                     onChange={(e) => setCustomWidth(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] tabular-nums"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] tabular-nums"
                   />
                 </label>
                 <label className="block">
@@ -725,7 +725,7 @@ export function ImageCropAdjustModal({
                   <select
                     value={outputFormat}
                     onChange={(e) => setOutputFormat(e.target.value as typeof outputFormat)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                   >
                     <option value="image/jpeg">JPEG</option>
                     <option value="image/webp">WebP</option>
@@ -745,7 +745,7 @@ export function ImageCropAdjustModal({
                     max={100}
                     value={quality}
                     onChange={(e) => setQuality(Number(e.target.value))}
-                    className="w-full accent-violet-600"
+                    className="w-full accent-indigo-600"
                   />
                 </label>
               )}
@@ -754,11 +754,11 @@ export function ImageCropAdjustModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0B1120] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#10141F] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#151E33]"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1C2232]"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Reset
@@ -770,7 +770,7 @@ export function ImageCropAdjustModal({
                 type="button"
                 disabled={applying}
                 onClick={onSkip}
-                className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#151E33]"
+                className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1C2232]"
               >
                 Skip Image
               </button>
@@ -779,7 +779,7 @@ export function ImageCropAdjustModal({
               type="button"
               disabled={applying}
               onClick={onCancel}
-              className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#151E33]"
+              className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1C2232]"
             >
               Cancel
             </button>
@@ -787,7 +787,7 @@ export function ImageCropAdjustModal({
               type="button"
               disabled={applying || !sourceImg || Boolean(loadError)}
               onClick={() => void handleConfirmApply()}
-              className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               {applying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
               <span>{applying ? 'Applying...' : 'Apply & Insert Image'}</span>

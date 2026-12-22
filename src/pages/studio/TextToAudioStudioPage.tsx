@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { StudioLayout } from '../../components/StudioLayout';
+import { VideoStepSwitcher } from '../../components/VideoStepSwitcher';
 import { QuotaMeterBar } from '../../components/QuotaMeterBar';
 import { useProjects } from '../../context/ProjectContext';
 import { useToast } from '../../context/ToastContext';
@@ -500,29 +501,32 @@ export function TextToAudioStudioPage() {
   const activeTone = tonePresets.find((t) => t.id === selectedToneId);
 
   return (
-    <StudioLayout title="Text-to-Audio Studio">
+    <StudioLayout title="Video — Audio & Narration" domain="video">
       <div className="max-w-5xl space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Text-to-Audio Studio</h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              Generate free narration across {neuralLocales.length || 140}+ languages and {neuralVoices.length || 300}+ neural voices with tone presets, pitch, speed, and automatic Video Studio sync.
-            </p>
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="space-y-2">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Audio & Narration</h1>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                Generate free narration across {neuralLocales.length || 140}+ languages and {neuralVoices.length || 300}+ neural voices synced to your Video project.
+              </p>
+            </div>
+            <VideoStepSwitcher group="audio" />
           </div>
           {activeProject && (
             <Link
               to="/app/video"
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-700 dark:text-slate-200 hover:border-cyan-500/60 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] text-slate-700 dark:text-slate-200 hover:border-indigo-500/60 whitespace-nowrap shrink-0"
             >
-              <Film className="w-4 h-4 text-cyan-500" />
-              <span>Open Video Studio</span>
+              <Film className="w-4 h-4 text-indigo-500" />
+              <span>Preview & Export</span>
             </Link>
           )}
         </div>
 
         <form
           onSubmit={handleGenerateSingle}
-          className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 space-y-6"
+          className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 space-y-6"
         >
           {/* Step 1: Engine, Searchable Language, Voice */}
           <div className="grid md:grid-cols-3 gap-4">
@@ -533,7 +537,7 @@ export function TextToAudioStudioPage() {
               <select
                 value={engineKey}
                 onChange={(e) => setEngineKey(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               >
                 <option value="free-neural">
                   Free Neural TTS ({neuralLocales.length || 140}+ Languages · No Key)
@@ -557,14 +561,14 @@ export function TextToAudioStudioPage() {
                   value={languageSearch}
                   onChange={(e) => setLanguageSearch(e.target.value)}
                   placeholder="Search Tamil, Hindi, Spanish, Japanese..."
-                  className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 />
               </div>
               <select
                 value={selectedLanguage}
                 onChange={(e) => setSelectedLanguage(e.target.value)}
                 disabled={catalogLoading && !filteredLocales.length}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               >
                 {filteredLocales.map((l) => (
                   <option key={l.code} value={l.code}>
@@ -581,7 +585,7 @@ export function TextToAudioStudioPage() {
               <select
                 value={selectedVoice}
                 onChange={(e) => setSelectedVoice(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               >
                 {availableVoices.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -626,8 +630,8 @@ export function TextToAudioStudioPage() {
                     onClick={() => applyTonePreset(preset)}
                     className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
                       active
-                        ? 'border-violet-500 bg-violet-600 text-white'
-                        : 'border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-700 dark:text-slate-300 hover:border-violet-500/50'
+                        ? 'border-indigo-500 bg-indigo-600 text-white'
+                        : 'border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 hover:border-indigo-500/50'
                     }`}
                   >
                     {preset.label}
@@ -650,7 +654,7 @@ export function TextToAudioStudioPage() {
                   if (selectedToneId) setSelectedToneId('');
                 }}
                 placeholder="e.g., Warm documentary narrator, dramatic slow mystery..."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
               />
             </div>
             <div className="lg:col-span-2">
@@ -665,7 +669,7 @@ export function TextToAudioStudioPage() {
                 step={2}
                 value={ratePct}
                 onChange={(e) => setRatePct(Number(e.target.value))}
-                className="w-full accent-violet-600"
+                className="w-full accent-indigo-600"
               />
             </div>
             <div className="lg:col-span-2">
@@ -695,7 +699,7 @@ export function TextToAudioStudioPage() {
                 step={2}
                 value={volumePct}
                 onChange={(e) => setVolumePct(Number(e.target.value))}
-                className="w-full accent-violet-500"
+                className="w-full accent-indigo-500"
               />
             </div>
           </div>
@@ -706,7 +710,7 @@ export function TextToAudioStudioPage() {
                 type="checkbox"
                 checked={multiSpeaker}
                 onChange={(e) => setMultiSpeaker(e.target.checked)}
-                className="rounded border-slate-300 accent-violet-600"
+                className="rounded border-slate-300 accent-indigo-600"
               />
               Enable Dual-Speaker Screenplay Mode
             </label>
@@ -714,7 +718,7 @@ export function TextToAudioStudioPage() {
 
           {/* Target Attachment Slot */}
           {activeProject && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-[#1F2A44]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-[#242B3D]">
               <div className="flex flex-wrap items-center gap-3">
                 <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
                   Save audio to:
@@ -722,7 +726,7 @@ export function TextToAudioStudioPage() {
                 <select
                   value={targetSlot}
                   onChange={(e) => setTargetSlot(e.target.value)}
-                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
                 >
                   <option value="full_story">Full-Story Master Narration Track</option>
                   {projectScenes.map((s) => (
@@ -760,23 +764,23 @@ export function TextToAudioStudioPage() {
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
               placeholder="Write or paste narration in any supported language (long scripts are automatically split and merged seamlessly)..."
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white"
             />
           </div>
 
           {!isFreeNeural && multiSpeaker && currentRegistryModel?.supportsMultiSpeaker && (
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] space-y-3">
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] space-y-3">
               <div className="grid sm:grid-cols-2 gap-3">
                 <input
                   value={speaker2Name}
                   onChange={(e) => setSpeaker2Name(e.target.value)}
                   placeholder="Second speaker name"
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
                 />
                 <select
                   value={speaker2Voice}
                   onChange={(e) => setSpeaker2Voice(e.target.value)}
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
                 >
                   {availableVoices.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -790,7 +794,7 @@ export function TextToAudioStudioPage() {
                 value={speaker2Text}
                 onChange={(e) => setSpeaker2Text(e.target.value)}
                 placeholder="Second speaker dialogue line..."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
               />
             </div>
           )}
@@ -800,7 +804,7 @@ export function TextToAudioStudioPage() {
             <button
               type="submit"
               disabled={generating || batchRunning || !selectedVoice}
-              className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Volume2 className="w-4 h-4" />}
               <span>
@@ -844,7 +848,7 @@ export function TextToAudioStudioPage() {
                   {batchProgress.done} / {batchProgress.total}
                 </span>
               </div>
-              <div className="h-2 rounded-full bg-slate-200 dark:bg-[#070B14] overflow-hidden">
+              <div className="h-2 rounded-full bg-slate-200 dark:bg-[#0B0F19] overflow-hidden">
                 <div
                   className="h-full bg-cyan-500 transition-all"
                   style={{ width: `${Math.round((batchProgress.done / Math.max(1, batchProgress.total)) * 100)}%` }}
@@ -856,7 +860,7 @@ export function TextToAudioStudioPage() {
 
         {/* Audio Preview & Download */}
         {audioUrl && (
-          <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 space-y-4">
+          <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-slate-900 dark:text-white">Generated Audio</h2>
@@ -886,7 +890,7 @@ export function TextToAudioStudioPage() {
               <button
                 type="button"
                 onClick={togglePlay}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500"
               >
                 {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                 {playing ? 'Pause' : 'Play'}
@@ -907,7 +911,7 @@ export function TextToAudioStudioPage() {
                 <select
                   value={playbackSpeed}
                   onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
-                  className="px-2 py-1 rounded border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] tabular-nums"
+                  className="px-2 py-1 rounded border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] tabular-nums"
                 >
                   <option value={0.8}>0.8x</option>
                   <option value={1}>1.0x</option>

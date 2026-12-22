@@ -28,8 +28,8 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
         // Non-JSON error message
       }
       return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#070B14] px-4">
-          <div className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6">
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0B0F19] px-4">
+          <div className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6">
             <div className="flex items-center gap-3 text-rose-500">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
@@ -42,7 +42,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-5 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-violet-600 text-white hover:bg-violet-500"
+              className="mt-5 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-500"
             >
               <RefreshCw className="w-4 h-4" />
               Reload Studio

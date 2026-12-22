@@ -84,7 +84,7 @@ export function ModelSelectWithQuota({
           <button
             type="button"
             onClick={() => setModalProviderId(activeProviderMeta.id)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-600 dark:text-cyan-400 hover:underline whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
           >
             <KeyRound className="w-3.5 h-3.5" />
             <span>
@@ -98,7 +98,7 @@ export function ModelSelectWithQuota({
         value={activeModel ? makeModelKey(activeModel.provider, activeModel.id) : value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={label}
-        className={`w-full px-3 ${compact ? 'py-1.5 text-xs' : 'py-2 text-sm'} rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white`}
+        className={`w-full px-3 ${compact ? 'py-1.5 text-xs' : 'py-2 text-sm'} rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-white`}
       >
         {grouped.map(({ provider, items }) => (
           <optgroup key={provider.id} label={`${provider.name} — ${provider.limitSpec.summary}`}>
@@ -112,7 +112,7 @@ export function ModelSelectWithQuota({
       </select>
 
       {activeModel && (
-        <div className="rounded-xl border border-slate-200/80 dark:border-[#1F2A44] bg-slate-50/70 dark:bg-[#090F1E] px-3.5 py-2.5 space-y-2">
+        <div className="rounded-xl border border-slate-200/80 dark:border-[#242B3D] bg-slate-50/70 dark:bg-[#10141F] px-3.5 py-2.5 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
             <span>
               <strong className="text-slate-800 dark:text-slate-100">{activeModel.providerName}</strong>
@@ -121,9 +121,11 @@ export function ModelSelectWithQuota({
                 ? `Key verified (••${activeVault.last4})`
                 : needsKey
                   ? 'API key required before generating'
-                  : activeModel.optionalKey
-                    ? 'Works anonymously or with Quest Pollen key'
-                    : 'Server default active'}
+                  : activeModel.provider === 'aihorde'
+                    ? 'Free default (no key needed) · optional key for faster queue'
+                    : activeModel.optionalKey
+                      ? 'Works without a key (optional key supported)'
+                      : 'Server default active'}
             </span>
             {activeModel.contextLimit && (
               <span className="font-mono-num text-slate-500 dark:text-slate-400">
@@ -140,7 +142,7 @@ export function ModelSelectWithQuota({
               <button
                 type="button"
                 onClick={() => setModalProviderId(activeProviderMeta.id)}
-                className="px-2.5 py-1 rounded-md bg-violet-600 text-white font-semibold hover:bg-violet-500 whitespace-nowrap shrink-0"
+                className="px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold hover:bg-indigo-500 whitespace-nowrap shrink-0"
               >
                 Connect Key
               </button>

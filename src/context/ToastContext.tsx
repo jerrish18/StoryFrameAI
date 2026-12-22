@@ -63,10 +63,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             key={t.id}
             className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg transition-transform ${
               t.type === 'success'
-                ? 'bg-white dark:bg-[#0F1629] border-emerald-500/40 text-slate-900 dark:text-slate-100'
+                ? 'bg-white dark:bg-[#141925] border-emerald-500/40 text-slate-900 dark:text-slate-100'
                 : t.type === 'error'
-                  ? 'bg-white dark:bg-[#0F1629] border-rose-500/50 text-slate-900 dark:text-slate-100'
-                  : 'bg-white dark:bg-[#0F1629] border-slate-200 dark:border-[#1F2A44] text-slate-900 dark:text-slate-100'
+                  ? 'bg-white dark:bg-[#141925] border-rose-500/50 text-slate-900 dark:text-slate-100'
+                  : 'bg-white dark:bg-[#141925] border-slate-200 dark:border-[#242B3D] text-slate-900 dark:text-slate-100'
             }`}
           >
             {t.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />}
@@ -93,7 +93,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           aria-labelledby="confirm-dialog-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
         >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 shadow-xl">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 shadow-xl">
             <h3 id="confirm-dialog-title" className="text-lg font-semibold text-slate-900 dark:text-white">
               {confirmState.opts.title}
             </h3>
@@ -104,7 +104,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => handleConfirmChoice(false)}
-                className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+                className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1C2232] whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -114,7 +114,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 className={`px-4 py-2 text-sm font-medium rounded-lg text-white whitespace-nowrap ${
                   confirmState.opts.destructive
                     ? 'bg-rose-600 hover:bg-rose-500'
-                    : 'bg-violet-600 hover:bg-violet-500'
+                    : 'bg-indigo-600 hover:bg-indigo-500'
                 }`}
               >
                 {confirmState.opts.confirmLabel || 'Confirm'}

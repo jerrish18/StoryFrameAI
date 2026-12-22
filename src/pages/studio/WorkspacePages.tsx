@@ -30,9 +30,13 @@ import { apiRequest } from '../../lib/apiClient';
 import { exportStoryAsDocx, exportStoryAsPdf, exportStoryAsTxt } from '../../lib/exporters';
 import { deleteMediaAsset, listAllMediaAssets, type StoredMediaAsset } from '../../lib/mediaDb';
 import { submitModerationReport, submitUserFeedback } from '../../lib/projectService';
+import {
+  classifyProjectDomain,
+  getWorkspaceRouteForDomain,
+  type WorkspaceDomain,
+} from '../../lib/workspaceDomains';
 import type {
   ModelCapability,
-  ProjectType,
   ProviderId,
   ProviderMetadata,
   QuotaSnapshot,
@@ -44,8 +48,8 @@ export function MyProjectsPage() {
   const {
     projects,
     loadingProjects,
-    setActiveProject,
-    createEmptyProject,
+    setActiveProjectForDomain,
+    createEmptyWorkspaceProject,
     duplicateProject,
     renameProject,
     removeProject,
@@ -54,11 +58,11 @@ export function MyProjectsPage() {
   const navigate = useNavigate();
 
   const [search, setSearch] = useState('');
-  const [filterType, setFilterType] = useState('all');
+  const [filterDomain, setFilterDomain] = useState<'all' | WorkspaceDomain>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'title' | 'words'>('recent');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
-  const [newType, setNewType] = useState<ProjectType>('story');
+  const [newDomain, setNewDomain] = useState<WorkspaceDomain>('video');
   const [localMedia, setLocalMedia] = useState<StoredMediaAsset[]>([]);
 
   const loadLocalMedia = async () => {
@@ -76,11 +80,12 @@ export function MyProjectsPage() {
 
   const filtered = projects
     .filter((p) => {
-      const matchType = filterType === 'all' || p.type === filterType;
+      const domain = classifyProjectDomain(p);
+      const matchDomain = filterDomain === 'all' || domain === filterDomain;
       const q = search.trim().toLowerCase();
       const matchSearch =
         !q || p.title.toLowerCase().includes(q) || (p.summary || '').toLowerCase().includes(q);
-      return matchType && matchSearch;
+      return matchDomain && matchSearch;
     })
     .sort((a, b) => {
       if (sortBy === 'title') return a.title.localeCompare(b.title);
@@ -89,13 +94,9 @@ export function MyProjectsPage() {
     });
 
   const handleOpen = (proj: StoryProject) => {
-    setActiveProject(proj);
-    if (proj.type === 'comic') navigate('/app/comic');
-    else if (proj.type === 'storyboard') navigate('/app/storyboard');
-    else if (proj.type === 'video') navigate('/app/video');
-    else if (proj.type === 'audio') navigate('/app/audio');
-    else if (proj.type === 'image') navigate('/app/images');
-    else navigate('/app/editor');
+    const domain = classifyProjectDomain(proj);
+    setActiveProjectForDomain(domain, proj);
+    navigate(getWorkspaceRouteForDomain(domain));
   };
 
   const handleDelete = async (proj: StoryProject) => {
@@ -134,27 +135,26 @@ export function MyProjectsPage() {
           </div>
           <div className="flex items-center gap-2">
             <select
-              value={newType}
-              onChange={(e) => setNewType(e.target.value as ProjectType)}
-              aria-label="New project type"
-              className="px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+              value={newDomain}
+              onChange={(e) => setNewDomain(e.target.value as WorkspaceDomain)}
+              aria-label="New workspace project type"
+              className="px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
             >
-              <option value="story">Story Project</option>
-              <option value="document">Document Adaptation</option>
-              <option value="storyboard">Storyboard</option>
-              <option value="comic">Comic Book</option>
               <option value="video">Video Project</option>
+              <option value="book">Book Project</option>
+              <option value="music">Music Track</option>
             </select>
             <button
               type="button"
               onClick={async () => {
-                const created = await createEmptyProject(newType, `New ${newType.charAt(0).toUpperCase() + newType.slice(1)}`);
+                const label = newDomain.charAt(0).toUpperCase() + newDomain.slice(1);
+                const created = await createEmptyWorkspaceProject(newDomain, `New ${label}`);
                 handleOpen(created);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              New Blank Project
+              New Project
             </button>
           </div>
         </div>
@@ -166,29 +166,25 @@ export function MyProjectsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search titles or summaries..."
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
             />
           </div>
           <select
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-            aria-label="Filter type"
-            className="px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+            value={filterDomain}
+            onChange={(e) => setFilterDomain(e.target.value as 'all' | WorkspaceDomain)}
+            aria-label="Filter workspace"
+            className="px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
           >
-            <option value="all">All project types</option>
-            <option value="story">Story</option>
-            <option value="document">Document</option>
-            <option value="storyboard">Storyboard</option>
-            <option value="comic">Comic</option>
-            <option value="image">Image</option>
-            <option value="audio">Audio</option>
+            <option value="all">All workspaces</option>
             <option value="video">Video</option>
+            <option value="book">Book</option>
+            <option value="music">Music</option>
           </select>
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'recent' | 'title' | 'words')}
             aria-label="Sort projects"
-            className="px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+            className="px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
           >
             <option value="recent">Sort: Last Updated</option>
             <option value="title">Sort: Title A–Z</option>
@@ -199,11 +195,11 @@ export function MyProjectsPage() {
         {loadingProjects ? (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-44 rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] animate-pulse" />
+              <div key={i} className="h-44 rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] animate-pulse" />
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-10 text-center">
+          <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-10 text-center">
             <FolderKanban className="w-8 h-8 text-slate-400 mx-auto" />
             <h2 className="mt-3 text-base font-semibold text-slate-900 dark:text-white">
               {projects.length === 0 ? 'Your project library is empty' : 'No matching projects found'}
@@ -212,10 +208,10 @@ export function MyProjectsPage() {
               Start by generating a story, uploading a document, or picking a starter template.
             </p>
             <div className="mt-5 flex justify-center gap-3">
-              <Link to="/app/create" className="px-4 py-2 text-sm font-semibold rounded-lg bg-violet-600 text-white">
+              <Link to="/app/create" className="px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 text-white">
                 Create Story
               </Link>
-              <Link to="/app/templates" className="px-4 py-2 text-sm font-semibold rounded-lg border border-slate-200 dark:border-[#1F2A44]">
+              <Link to="/app/templates" className="px-4 py-2 text-sm font-semibold rounded-lg border border-slate-200 dark:border-[#242B3D]">
                 Browse Templates
               </Link>
             </div>
@@ -225,11 +221,11 @@ export function MyProjectsPage() {
             {filtered.map((proj) => (
               <div
                 key={proj.id}
-                className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 flex flex-col justify-between gap-4"
+                className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 flex flex-col justify-between gap-4"
               >
                 <div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
-                    {proj.type} · {proj.wordCount} words · {proj.sceneCount} scenes · v{proj.version}
+                    {classifyProjectDomain(proj)} · {proj.wordCount} words · {proj.sceneCount} scenes · v{proj.version}
                   </div>
                   {renamingId === proj.id ? (
                     <div className="mt-2 flex gap-2">
@@ -242,7 +238,7 @@ export function MyProjectsPage() {
                             setRenamingId(null);
                           }
                         }}
-                        className="flex-1 px-2.5 py-1 text-sm rounded border border-violet-500 bg-slate-50 dark:bg-[#070B14]"
+                        className="flex-1 px-2.5 py-1 text-sm rounded border border-indigo-500 bg-slate-50 dark:bg-[#0B0F19]"
                         autoFocus
                       />
                       <button
@@ -251,7 +247,7 @@ export function MyProjectsPage() {
                           await renameProject(proj.id, renameValue);
                           setRenamingId(null);
                         }}
-                        className="px-2.5 py-1 text-xs rounded bg-violet-600 text-white"
+                        className="px-2.5 py-1 text-xs rounded bg-indigo-600 text-white"
                       >
                         Save
                       </button>
@@ -266,26 +262,26 @@ export function MyProjectsPage() {
                   </p>
                 </div>
 
-                <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-[#1F2A44]">
+                <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-[#242B3D]">
                   <div className="flex items-center gap-2 text-[11px]">
                     <button
                       type="button"
                       onClick={() => exportStoryAsTxt(proj)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-[#1F2A44] hover:bg-slate-100 dark:hover:bg-[#151E33]"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-[#242B3D] hover:bg-slate-100 dark:hover:bg-[#1C2232]"
                     >
                       <Download className="w-3 h-3" /> TXT
                     </button>
                     <button
                       type="button"
                       onClick={() => exportStoryAsPdf(proj)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-[#1F2A44] hover:bg-slate-100 dark:hover:bg-[#151E33]"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-[#242B3D] hover:bg-slate-100 dark:hover:bg-[#1C2232]"
                     >
                       <Download className="w-3 h-3" /> PDF
                     </button>
                     <button
                       type="button"
                       onClick={() => void exportStoryAsDocx(proj)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-[#1F2A44] hover:bg-slate-100 dark:hover:bg-[#151E33]"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-[#242B3D] hover:bg-slate-100 dark:hover:bg-[#1C2232]"
                     >
                       <Download className="w-3 h-3" /> DOCX
                     </button>
@@ -307,7 +303,7 @@ export function MyProjectsPage() {
                           setRenameValue(proj.title);
                         }}
                         aria-label="Rename"
-                        className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-[#151E33]"
+                        className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-[#1C2232]"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
@@ -315,7 +311,7 @@ export function MyProjectsPage() {
                         type="button"
                         onClick={() => void duplicateProject(proj)}
                         aria-label="Duplicate"
-                        className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-[#151E33]"
+                        className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-[#1C2232]"
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
@@ -336,13 +332,21 @@ export function MyProjectsPage() {
         )}
 
         {/* IndexedDB Local Media Cache Inspector */}
-        <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-              <HardDrive className="w-4 h-4 text-cyan-500" />
+              <HardDrive className="w-4 h-4 text-indigo-500" />
               <span>Local Browser Media Library ({localMedia.length} assets)</span>
             </div>
-            <span className="text-xs text-slate-500">Stored locally in IndexedDB</span>
+            <div className="flex items-center gap-3 text-xs">
+              <span className="text-slate-500">Stored locally in IndexedDB</span>
+              <Link
+                to="/app/media"
+                className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
+              >
+                Open Media Library
+              </Link>
+            </div>
           </div>
           {localMedia.length === 0 ? (
             <p className="text-xs text-slate-500">
@@ -353,7 +357,7 @@ export function MyProjectsPage() {
               {localMedia.map((asset) => (
                 <div
                   key={asset.id}
-                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-xs"
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19] text-xs"
                 >
                   <div className="min-w-0">
                     <div className="font-medium text-slate-800 dark:text-slate-100 truncate">{asset.name}</div>
@@ -415,9 +419,9 @@ export function TemplatesPage() {
         comicPages: [],
       });
       notify(`Template "${tpl.title}" copied to your workspace.`, 'success');
-      if (tpl.type === 'storyboard') navigate('/app/storyboard');
-      else if (tpl.type === 'comic') navigate('/app/comic');
-      else navigate('/app/editor');
+      if (tpl.type === 'storyboard') navigate('/app/video/scenes');
+      else if (tpl.type === 'comic') navigate('/app/book');
+      else navigate('/app/video/edit');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not create from template.', 'error');
     } finally {
@@ -441,7 +445,7 @@ export function TemplatesPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search templates..."
-              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
             />
           </div>
         </div>
@@ -455,8 +459,8 @@ export function TemplatesPage() {
               onClick={() => setCategory(cat)}
               className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
                 category === cat
-                  ? 'border-violet-500 bg-violet-600 text-white'
-                  : 'border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#151E33]'
+                  ? 'border-indigo-500 bg-indigo-600 text-white'
+                  : 'border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1C2232]'
               }`}
             >
               {cat}
@@ -468,7 +472,7 @@ export function TemplatesPage() {
           {filtered.map((tpl) => (
             <div
               key={tpl.id}
-              className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 flex flex-col justify-between gap-4"
+              className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 flex flex-col justify-between gap-4"
             >
               <div>
                 <div className="text-xs text-cyan-600 dark:text-cyan-400 font-medium">
@@ -480,7 +484,7 @@ export function TemplatesPage() {
                 <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   {tpl.summary}
                 </p>
-                <div className="mt-3 p-3 rounded-lg bg-slate-50 dark:bg-[#070B14] border border-slate-200 dark:border-[#1F2A44] text-xs text-slate-600 dark:text-slate-300 line-clamp-3">
+                <div className="mt-3 p-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#242B3D] text-xs text-slate-600 dark:text-slate-300 line-clamp-3">
                   {tpl.storyBody}
                 </div>
               </div>
@@ -489,7 +493,7 @@ export function TemplatesPage() {
                 type="button"
                 disabled={creatingId === tpl.id}
                 onClick={() => void handleUseTemplate(tpl)}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
               >
                 {creatingId === tpl.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LayoutGrid className="w-3.5 h-3.5" />}
                 <span>Use Starter Template</span>
@@ -644,14 +648,17 @@ export function ApiKeyVaultPage() {
               BYOK API Key Vault & Free-Tier Quotas
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 max-w-3xl">
-              Connect any of {providers.length || 11} supported free-tier AI providers. Keys stay encrypted on our backend, are never written to Firestore or your browser, and you pay providers directly for any paid usage.
+              AI Horde is enabled by default for free image generation with no API key required (up to 20 free anonymous images per day). Optionally connect your own free-tier API key from {providers.length || 12} supported providers below.
+            </p>
+            <p className="mt-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 rounded-lg px-3 py-2 max-w-3xl">
+              Security notice: BYOK keys are encrypted with AES-256-GCM in server memory only and are never written to Firestore or browser storage. Saved keys reset when the server restarts.
             </p>
           </div>
           <button
             type="button"
             disabled={refreshing}
             onClick={() => void refreshVault()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] hover:bg-slate-100 dark:hover:bg-[#151E33] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] hover:bg-slate-100 dark:hover:bg-[#1C2232] whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             <span>Refresh Usage</span>
@@ -659,7 +666,7 @@ export function ApiKeyVaultPage() {
         </div>
 
         {/* Dedicated Usage & Rate Limits Table */}
-        <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 space-y-4">
+        <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">
@@ -670,14 +677,14 @@ export function ApiKeyVaultPage() {
               </p>
             </div>
             <div className="text-xs font-mono-num text-slate-600 dark:text-slate-300 whitespace-nowrap">
-              {verifiedCount} BYOK keys verified · Google AI Studio default active
+              {verifiedCount} BYOK keys verified · AI Horde free default active
             </div>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs min-w-[780px]">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-[#1F2A44] text-slate-500">
+                <tr className="border-b border-slate-200 dark:border-[#242B3D] text-slate-500">
                   <th className="py-2.5 pr-4 font-medium">Provider</th>
                   <th className="py-2.5 pr-4 font-medium">Status</th>
                   <th className="py-2.5 pr-4 font-medium">Listed Free Limit</th>
@@ -687,7 +694,7 @@ export function ApiKeyVaultPage() {
                   <th className="py-2.5 font-medium text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#1F2A44]">
+              <tbody className="divide-y divide-slate-100 dark:divide-[#242B3D]">
                 {providers.map((prov) => {
                   const st = statuses.find((s) => s.provider === prov.id);
                   const snap = usageSnapshots.find((u) => u.provider === prov.id);
@@ -714,7 +721,7 @@ export function ApiKeyVaultPage() {
                       : 'text-emerald-600 dark:text-emerald-400';
 
                   return (
-                    <tr key={prov.id} className="hover:bg-slate-50/70 dark:hover:bg-[#151E33]/50">
+                    <tr key={prov.id} className="hover:bg-slate-50/70 dark:hover:bg-[#1C2232]/50">
                       <td className="py-3 pr-4">
                         <div className="font-semibold text-slate-900 dark:text-white">{prov.name}</div>
                         <div className="text-[11px] text-slate-500">{prov.categoryLabels[0]}</div>
@@ -724,8 +731,12 @@ export function ApiKeyVaultPage() {
                           <span className="text-emerald-600 dark:text-emerald-400 font-medium">
                             Verified · ••{st.last4}
                           </span>
+                        ) : prov.id === 'aihorde' ? (
+                          <span className="text-indigo-600 dark:text-indigo-400 font-medium">
+                            Free default (no key)
+                          </span>
                         ) : prov.id === 'gemini' ? (
-                          <span className="text-cyan-600 dark:text-cyan-400 font-medium">
+                          <span className="text-indigo-600 dark:text-indigo-400 font-medium">
                             Server default
                           </span>
                         ) : prov.optionalKey ? (
@@ -752,7 +763,7 @@ export function ApiKeyVaultPage() {
                                 {pct !== null ? `${pct.toFixed(pct < 10 ? 1 : 0)}%` : stateLabel}
                               </span>
                             </div>
-                            <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-[#1B253E] overflow-hidden">
+                            <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-[#242B3D] overflow-hidden">
                               {pct !== null ? (
                                 <div
                                   className={`h-full rounded-full ${barCls}`}
@@ -808,7 +819,7 @@ export function ApiKeyVaultPage() {
               <div
                 id={`vault-card-${prov.id}`}
                 key={prov.id}
-                className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 flex flex-col justify-between gap-4 scroll-mt-24"
+                className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 flex flex-col justify-between gap-4 scroll-mt-24"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -828,7 +839,7 @@ export function ApiKeyVaultPage() {
                     </a>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#070B14] border border-slate-200 dark:border-[#1F2A44] text-xs space-y-1">
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#242B3D] text-xs space-y-1">
                     <div className="font-medium text-slate-800 dark:text-slate-200">
                       Status:{' '}
                       {st?.verified ? (
@@ -839,10 +850,12 @@ export function ApiKeyVaultPage() {
                         <span className="text-amber-600 dark:text-amber-400">
                           Saved (••{st.last4}) — Test required
                         </span>
+                      ) : prov.id === 'aihorde' ? (
+                        <span className="text-indigo-600 dark:text-indigo-400">Free default active (optional key for faster queue)</span>
                       ) : prov.id === 'gemini' ? (
-                        <span className="text-cyan-600 dark:text-cyan-400">Server default active</span>
+                        <span className="text-indigo-600 dark:text-indigo-400">Server default active</span>
                       ) : prov.optionalKey ? (
-                        <span className="text-slate-500">Optional key (anon fallback)</span>
+                        <span className="text-slate-500">Optional key</span>
                       ) : (
                         <span className="text-slate-500">Not Configured</span>
                       )}
@@ -879,7 +892,7 @@ export function ApiKeyVaultPage() {
                         value={keyInputs[prov.id] || ''}
                         onChange={(e) => setKeyInputs((prev) => ({ ...prev, [prov.id]: e.target.value }))}
                         placeholder={prov.keyPlaceholder}
-                        className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                        className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                       />
                     </div>
                     {prov.requiresAccountId && (
@@ -897,7 +910,7 @@ export function ApiKeyVaultPage() {
                               ? 'Account ID stored (enter to replace)'
                               : '32-char Cloudflare Account ID'
                           }
-                          className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                          className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                         />
                       </div>
                     )}
@@ -909,7 +922,7 @@ export function ApiKeyVaultPage() {
                     type="button"
                     disabled={busy}
                     onClick={() => void handleSave(prov.id)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
                   >
                     <KeyRound className="w-3.5 h-3.5" />
                     Save Key
@@ -918,7 +931,7 @@ export function ApiKeyVaultPage() {
                     type="button"
                     disabled={busy || !st?.configured}
                     onClick={() => void handleTest(prov.id)}
-                    className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] hover:bg-slate-100 dark:hover:bg-[#151E33] disabled:opacity-40"
+                    className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] hover:bg-slate-100 dark:hover:bg-[#1C2232] disabled:opacity-40"
                   >
                     {busy ? 'Testing...' : 'Test'}
                   </button>
@@ -940,13 +953,13 @@ export function ApiKeyVaultPage() {
         </div>
 
         {/* Dynamic Model Capabilities Reference Table */}
-        <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 overflow-x-auto">
+        <div className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-5 overflow-x-auto">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white mb-4">
             Complete Provider & Model Capability Registry ({models.length} models)
           </h2>
           <table className="w-full text-left text-xs min-w-[700px]">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-[#1F2A44] text-slate-500">
+              <tr className="border-b border-slate-200 dark:border-[#242B3D] text-slate-500">
                 <th className="py-2 pr-4 font-medium">Model</th>
                 <th className="py-2 pr-4 font-medium">Provider</th>
                 <th className="py-2 pr-4 font-medium">Task</th>
@@ -955,7 +968,7 @@ export function ApiKeyVaultPage() {
                 <th className="py-2 font-medium">Verified</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-[#1F2A44]">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#242B3D]">
               {models.map((m) => (
                 <tr key={`${m.provider}::${m.task}::${m.id}`}>
                   <td className="py-2.5 pr-4 font-medium text-slate-900 dark:text-white">{m.label}</td>
@@ -1024,7 +1037,7 @@ export function SettingsPage() {
 
         <form
           onSubmit={handleSave}
-          className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 space-y-5"
+          className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 space-y-5"
         >
           <div>
             <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-2">
@@ -1036,22 +1049,22 @@ export function SettingsPage() {
                 onClick={() => setTheme('dark')}
                 className={`p-3 rounded-xl border text-left text-sm font-medium ${
                   theme === 'dark'
-                    ? 'border-violet-500 bg-violet-500/10 text-slate-900 dark:text-white'
-                    : 'border-slate-200 dark:border-[#1F2A44] text-slate-600 dark:text-slate-300'
+                    ? 'border-indigo-500 bg-indigo-500/10 text-slate-900 dark:text-white'
+                    : 'border-slate-200 dark:border-[#242B3D] text-slate-600 dark:text-slate-300'
                 }`}
               >
-                Deep Navy Studio (Dark)
+                Clean Studio Dark
               </button>
               <button
                 type="button"
                 onClick={() => setTheme('light')}
                 className={`p-3 rounded-xl border text-left text-sm font-medium ${
                   theme === 'light'
-                    ? 'border-violet-500 bg-violet-500/10 text-slate-900 dark:text-white'
-                    : 'border-slate-200 dark:border-[#1F2A44] text-slate-600 dark:text-slate-300'
+                    ? 'border-indigo-500 bg-indigo-500/10 text-slate-900 dark:text-white'
+                    : 'border-slate-200 dark:border-[#242B3D] text-slate-600 dark:text-slate-300'
                 }`}
               >
-                Alabaster Editorial (Light)
+                Clean Studio Light
               </button>
             </div>
           </div>
@@ -1064,7 +1077,7 @@ export function SettingsPage() {
               <select
                 value={defaultLanguage}
                 onChange={(e) => setDefaultLanguage(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
               >
                 <option>English</option>
                 <option>Spanish</option>
@@ -1084,7 +1097,7 @@ export function SettingsPage() {
               <select
                 value={defaultAudience}
                 onChange={(e) => setDefaultAudience(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
               >
                 <option>General</option>
                 <option>Children (Ages 5–8)</option>
@@ -1099,7 +1112,7 @@ export function SettingsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+            className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
           >
             {saving ? 'Saving...' : 'Save Preferences'}
           </button>
@@ -1181,9 +1194,9 @@ export function AccountProfilePage() {
 
         <form
           onSubmit={handleSaveProfile}
-          className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 space-y-4"
+          className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 space-y-4"
         >
-          <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-[#1F2A44]">
+          <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-[#242B3D]">
             <div>
               <div className="text-sm font-semibold text-slate-900 dark:text-white">{user?.email}</div>
               <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-2">
@@ -1205,14 +1218,14 @@ export function AccountProfilePage() {
                     await resendVerificationEmail();
                     notify('Verification email sent.', 'success');
                   }}
-                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44]"
+                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D]"
                 >
                   Resend
                 </button>
                 <button
                   type="button"
                   onClick={() => void refreshUserSession()}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs rounded-lg bg-violet-600 text-white"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs rounded-lg bg-indigo-600 text-white"
                 >
                   <RefreshCw className="w-3 h-3" /> Check
                 </button>
@@ -1229,7 +1242,7 @@ export function AccountProfilePage() {
               minLength={2}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+              className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
             />
           </div>
 
@@ -1242,7 +1255,7 @@ export function AccountProfilePage() {
               value={photoURL}
               onChange={(e) => setPhotoURL(e.target.value)}
               placeholder="https://..."
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+              className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
             />
           </div>
 
@@ -1250,7 +1263,7 @@ export function AccountProfilePage() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               <UserCheck className="w-4 h-4" />
               {saving ? 'Saving...' : 'Update Profile'}
@@ -1267,7 +1280,7 @@ export function AccountProfilePage() {
                     notify(err instanceof Error ? err.message : 'Could not send reset email.', 'error');
                   }
                 }}
-                className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44]"
+                className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 dark:border-[#242B3D]"
               >
                 Send Password Reset Email
               </button>
@@ -1279,7 +1292,7 @@ export function AccountProfilePage() {
                 await logout();
                 navigate('/');
               }}
-              className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44]"
+              className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 dark:border-[#242B3D]"
             >
               Sign Out
             </button>
@@ -1374,10 +1387,10 @@ export function HelpFeedbackPage() {
         <div className="grid lg:grid-cols-2 gap-6">
           <form
             onSubmit={handleFeedback}
-            className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 space-y-4"
+            className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 space-y-4"
           >
             <div className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white">
-              <MessageSquare className="w-4 h-4 text-violet-500" />
+              <MessageSquare className="w-4 h-4 text-indigo-500" />
               <span>Product Feedback & Support</span>
             </div>
 
@@ -1386,7 +1399,7 @@ export function HelpFeedbackPage() {
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as typeof category)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
               >
                 <option value="feature">Feature Request</option>
                 <option value="bug">Bug Report</option>
@@ -1403,7 +1416,7 @@ export function HelpFeedbackPage() {
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Brief summary..."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
               />
             </div>
 
@@ -1416,14 +1429,14 @@ export function HelpFeedbackPage() {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Share steps to reproduce, workflow ideas, or licensing questions..."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
               />
             </div>
 
             <button
               type="submit"
               disabled={sendingFeedback}
-              className="px-4 py-2 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+              className="px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               {sendingFeedback ? 'Submitting...' : 'Submit Feedback'}
             </button>
@@ -1431,7 +1444,7 @@ export function HelpFeedbackPage() {
 
           <form
             onSubmit={handleReport}
-            className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-6 space-y-4"
+            className="rounded-2xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-6 space-y-4"
           >
             <div className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white">
               <Flag className="w-4 h-4 text-amber-500" />
@@ -1443,7 +1456,7 @@ export function HelpFeedbackPage() {
               <select
                 value={targetType}
                 onChange={(e) => setTargetType(e.target.value as typeof targetType)}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
               >
                 <option value="output">Generated Output</option>
                 <option value="prompt">Prompt Behavior</option>
@@ -1460,7 +1473,7 @@ export function HelpFeedbackPage() {
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Describe the safety or policy concern..."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
               />
             </div>
 
@@ -1471,14 +1484,14 @@ export function HelpFeedbackPage() {
                 value={details}
                 onChange={(e) => setDetails(e.target.value)}
                 placeholder="Optional model name, provider, or context..."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
               />
             </div>
 
             <button
               type="submit"
               disabled={sendingReport}
-              className="px-4 py-2 text-sm font-semibold rounded-lg border border-slate-300 dark:border-[#1F2A44] hover:bg-slate-100 dark:hover:bg-[#151E33] disabled:opacity-50"
+              className="px-4 py-2 text-sm font-semibold rounded-lg border border-slate-300 dark:border-[#242B3D] hover:bg-slate-100 dark:hover:bg-[#1C2232] disabled:opacity-50"
             >
               {sendingReport ? 'Submitting...' : 'Submit Safety Report'}
             </button>
@@ -1486,13 +1499,13 @@ export function HelpFeedbackPage() {
         </div>
 
         <div className="flex flex-wrap gap-3 text-xs">
-          <Link to="/help" className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-[#1F2A44] hover:bg-slate-100 dark:hover:bg-[#151E33]">
+          <Link to="/help" className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-[#242B3D] hover:bg-slate-100 dark:hover:bg-[#1C2232]">
             Read Public Help Guides
           </Link>
-          <Link to="/faq" className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-[#1F2A44] hover:bg-slate-100 dark:hover:bg-[#151E33]">
+          <Link to="/faq" className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-[#242B3D] hover:bg-slate-100 dark:hover:bg-[#1C2232]">
             View FAQ
           </Link>
-          <Link to="/app/vault" className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-[#1F2A44] hover:bg-slate-100 dark:hover:bg-[#151E33]">
+          <Link to="/app/vault" className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-[#242B3D] hover:bg-slate-100 dark:hover:bg-[#1C2232]">
             Manage API Key Vault
           </Link>
         </div>

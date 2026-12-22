@@ -17,7 +17,7 @@ export function AdSlot({ compact = false }: { compact?: boolean }) {
   return (
     <aside
       aria-label="Partner notice"
-      className={`rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-slate-100/70 dark:bg-[#0B1120] ${
+      className={`rounded-xl border border-slate-200 dark:border-[#242B3D] bg-slate-100/70 dark:bg-[#10141F] ${
         compact ? 'p-3 text-xs' : 'p-4 text-sm'
       }`}
     >

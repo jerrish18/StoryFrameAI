@@ -103,7 +103,7 @@ export function ComicCreatorPage() {
   if (!activeProject) {
     return (
       <StudioLayout title="Comic Creator">
-        <div className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-8 text-center max-w-lg mx-auto">
+        <div className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-8 text-center max-w-lg mx-auto">
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">No Comic Project Active</h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
             Open an existing story or create a blank comic book project to start designing panels.
@@ -111,7 +111,7 @@ export function ComicCreatorPage() {
           <button
             type="button"
             onClick={() => void createEmptyProject('comic', 'New Comic Book')}
-            className="mt-5 px-4 py-2 text-sm font-semibold rounded-lg bg-violet-600 text-white"
+            className="mt-5 px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 text-white"
           >
             Create Blank Comic
           </button>
@@ -416,7 +416,7 @@ export function ComicCreatorPage() {
               value={comicStyle}
               onChange={(e) => setComicStyle(e.target.value)}
               aria-label="Comic style"
-              className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+              className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
             >
               {COMIC_STYLES.map((s) => (
                 <option key={s}>{s}</option>
@@ -426,7 +426,7 @@ export function ComicCreatorPage() {
               type="button"
               disabled={converting}
               onClick={() => void handleConvertStory()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               {converting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
               Convert Story to Comic
@@ -434,7 +434,7 @@ export function ComicCreatorPage() {
             <button
               type="button"
               onClick={addBlankPage}
-              className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+              className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Page
@@ -442,7 +442,7 @@ export function ComicCreatorPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4">
+        <div className="rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-4">
           <ModelSelectWithQuota
             label="Comic Script AI Model"
             task="text"
@@ -463,7 +463,7 @@ export function ComicCreatorPage() {
         {/* Page Tabs & Export Controls */}
         {pages.length > 0 && currentPage ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-[#1F2A44] pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-[#242B3D] pb-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 {pages.map((pg, idx) => (
                   <button
@@ -472,8 +472,8 @@ export function ComicCreatorPage() {
                     onClick={() => setPageIdx(idx)}
                     className={`px-3 py-1.5 text-xs font-medium rounded-lg ${
                       pageIdx === idx
-                        ? 'bg-violet-600 text-white'
-                        : 'bg-white dark:bg-[#0F1629] border border-slate-200 dark:border-[#1F2A44]'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-white dark:bg-[#141925] border border-slate-200 dark:border-[#242B3D]'
                     }`}
                   >
                     Page {pg.pageNumber}
@@ -490,7 +490,7 @@ export function ComicCreatorPage() {
                     }))
                   }
                   aria-label="Comic page layout"
-                  className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+                  className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
                 >
                   <option value="2-panel">2-Panel Vertical</option>
                   <option value="3-panel">3-Panel Strip</option>
@@ -500,14 +500,14 @@ export function ComicCreatorPage() {
                 <button
                   type="button"
                   onClick={() => setPreviewMode((v) => !v)}
-                  className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+                  className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
                 >
                   {previewMode ? 'Edit Panels' : 'Full Page Preview'}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleExportPagePng()}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629]"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925]"
                 >
                   <Download className="w-3.5 h-3.5" />
                   PNG
@@ -547,7 +547,7 @@ export function ComicCreatorPage() {
                         }`}
                       >
                         {imgSrc && (
-                          <img src={imgSrc} alt={`Panel ${panel.panelNumber}`} className="absolute inset-0 w-full h-full object-cover" />
+                          <img src={imgSrc} alt={`Panel ${panel.panelNumber}`} referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
                         )}
                         {panel.caption && (
                           <div className="relative z-10 bg-amber-100 border border-slate-900 px-2.5 py-1 text-xs font-semibold">
@@ -595,7 +595,7 @@ export function ComicCreatorPage() {
                     return (
                       <div
                         key={panel.id}
-                        className={`rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4 space-y-3 ${
+                        className={`rounded-xl border border-slate-200 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-4 space-y-3 ${
                           panel.colSpan === 2 ? 'md:col-span-2' : ''
                         }`}
                       >
@@ -607,7 +607,7 @@ export function ComicCreatorPage() {
                             <button
                               type="button"
                               onClick={() => updatePanel(panel.id, { colSpan: panel.colSpan === 2 ? 1 : 2 })}
-                              className="px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-[#1F2A44]"
+                              className="px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-[#242B3D]"
                             >
                               {panel.colSpan === 2 ? 'Wide (2 col)' : 'Standard (1 col)'}
                             </button>
@@ -616,7 +616,7 @@ export function ComicCreatorPage() {
                               onClick={() => movePanel(idx, -1)}
                               disabled={idx === 0}
                               aria-label="Move panel earlier"
-                              className="p-1 rounded hover:bg-slate-100 dark:hover:bg-[#151E33] disabled:opacity-30"
+                              className="p-1 rounded hover:bg-slate-100 dark:hover:bg-[#1C2232] disabled:opacity-30"
                             >
                               <ArrowLeft className="w-3.5 h-3.5" />
                             </button>
@@ -625,16 +625,16 @@ export function ComicCreatorPage() {
                               onClick={() => movePanel(idx, 1)}
                               disabled={idx === currentPage.panels.length - 1}
                               aria-label="Move panel later"
-                              className="p-1 rounded hover:bg-slate-100 dark:hover:bg-[#151E33] disabled:opacity-30"
+                              className="p-1 rounded hover:bg-slate-100 dark:hover:bg-[#1C2232] disabled:opacity-30"
                             >
                               <ArrowRight className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
 
-                        <div className="aspect-video rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-100 dark:bg-[#070B14] overflow-hidden flex items-center justify-center">
+                        <div className="aspect-video rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-100 dark:bg-[#0B0F19] overflow-hidden flex items-center justify-center">
                           {imgSrc ? (
-                            <img src={imgSrc} alt={`Panel ${panel.panelNumber}`} className="w-full h-full object-cover" />
+                            <img src={imgSrc} alt={`Panel ${panel.panelNumber}`} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                           ) : (
                             <span className="text-xs text-slate-400">No artwork attached</span>
                           )}
@@ -645,7 +645,7 @@ export function ComicCreatorPage() {
                             type="button"
                             disabled={generatingPanelId === panel.id}
                             onClick={() => void handleGeneratePanelArt(panel)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50"
                           >
                             {generatingPanelId === panel.id ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -654,7 +654,7 @@ export function ComicCreatorPage() {
                             )}
                             Generate Art
                           </button>
-                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] cursor-pointer">
+                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#242B3D] cursor-pointer">
                             <Upload className="w-3.5 h-3.5" />
                             Upload
                             <input
@@ -674,7 +674,7 @@ export function ComicCreatorPage() {
                           value={panel.caption}
                           onChange={(e) => updatePanel(panel.id, { caption: e.target.value })}
                           placeholder="Narrative caption box..."
-                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                         />
 
                         <div className="grid grid-cols-3 gap-2">
@@ -682,13 +682,13 @@ export function ComicCreatorPage() {
                             value={panel.speaker}
                             onChange={(e) => updatePanel(panel.id, { speaker: e.target.value })}
                             placeholder="Speaker"
-                            className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                            className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                           />
                           <input
                             value={panel.dialogue}
                             onChange={(e) => updatePanel(panel.id, { dialogue: e.target.value })}
                             placeholder="Speech bubble dialogue..."
-                            className="col-span-2 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                            className="col-span-2 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                           />
                         </div>
 
@@ -697,7 +697,7 @@ export function ComicCreatorPage() {
                           value={panel.visualPrompt}
                           onChange={(e) => updatePanel(panel.id, { visualPrompt: e.target.value })}
                           placeholder="Panel visual description..."
-                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]"
+                          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#242B3D] bg-slate-50 dark:bg-[#0B0F19]"
                         />
                       </div>
                     );
@@ -707,7 +707,7 @@ export function ComicCreatorPage() {
             )}
           </>
         ) : (
-          <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-10 text-center">
+          <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#242B3D] bg-white dark:bg-[#141925] p-10 text-center">
             <p className="text-sm text-slate-600 dark:text-slate-300">
               Click <strong>Convert Story to Comic</strong> to automatically lay out panels from your story, or add a blank comic page.
             </p>
