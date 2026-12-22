@@ -1,0 +1,480 @@
+import 'dotenv/config';
+import express, { type Request, type Response, type NextFunction } from 'express';
+import helmet from 'helmet';
+import path from 'path';
+import { z } from 'zod';
+import { requireAdmin, requireAuth } from './server/authMiddleware.ts';
+import { MODEL_REGISTRY, PROVIDER_IDS, PROVIDERS, type ProviderId } from './server/modelRegistry.ts';
+import {
+  deleteAllVaultKeysForUser,
+  deleteVaultKey,
+  getVaultStatusForUser,
+  redactApiSecrets,
+  saveVaultKey,
+  testVaultKey,
+} from './server/keyVault.ts';
+import { getUsageSnapshotsForUser } from './server/usageTracker.ts';
+import {
+  generateComicScript,
+  generateStory,
+  generateStudioImage,
+  refineStorySection,
+  runImageOcr,
+  synthesizeSpeech,
+} from './server/aiAdapters.ts';
+import {
+  getNeuralTtsCatalog,
+  synthesizeNeuralSpeech,
+} from './server/neuralTts.ts';
+import {
+  addContactSubmission,
+  getAdminRuntimeOverview,
+  incrementRateLimitCounter,
+  incrementRequestCounter,
+  recordSafeError,
+} from './server/adminStore.ts';
+
+const app = express();
+const PORT = Number(process.env.PORT) || 3000;
+const isProd = process.env.NODE_ENV === 'production';
+
+app.set('trust proxy', 1);
+
+// Secure HTTP headers (preserve iframe embedding in AI Studio preview)
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+    frameguard: false,
+  }),
+);
+
+// Strict origin check for state-changing API requests
+app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+  incrementRequestCounter();
+  const origin = req.headers.origin;
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  const appUrl = process.env.APP_URL;
+
+  if (origin) {
+    try {
+      const originHost = new URL(origin).host;
+      const appHost = appUrl ? new URL(appUrl).host : null;
+      const allowed =
+        originHost === host ||
+        (appHost && originHost === appHost) ||
+        originHost.startsWith('localhost:') ||
+        originHost.startsWith('127.0.0.1:');
+      if (allowed) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      }
+    } catch {
+      // Ignore malformed origin
+    }
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+
+app.use(express.json({ limit: '12mb' }));
+
+// Serve single-threaded FFmpeg.wasm core assets locally (no SharedArrayBuffer / COOP/COEP needed)
+app.use(
+  '/ffmpeg',
+  express.static(path.resolve(process.cwd(), 'node_modules/@ffmpeg/core/dist/esm'), {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.wasm')) {
+        res.setHeader('Content-Type', 'application/wasm');
+      } else if (filePath.endsWith('.js')) {
+        res.setHeader('Content-Type', 'text/javascript');
+      }
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    },
+  }),
+);
+
+// Sliding-window in-memory rate limiter
+const rateBuckets = new Map<string, number[]>();
+function createRateLimiter(maxRequests: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const key = `${req.path}::${req.user?.uid || req.ip || 'anon'}`;
+    const now = Date.now();
+    const history = (rateBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
+    if (history.length >= maxRequests) {
+      incrementRateLimitCounter();
+      res.status(429).json({
+        error: 'Rate limit exceeded. Please wait a moment before sending more requests.',
+      });
+      return;
+    }
+    history.push(now);
+    rateBuckets.set(key, history);
+    next();
+  };
+}
+
+const aiLimiter = createRateLimiter(45, 10 * 60 * 1000);
+const vaultLimiter = createRateLimiter(25, 10 * 60 * 1000);
+const contactLimiter = createRateLimiter(10, 15 * 60 * 1000);
+
+// Health & Provider Registry
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    platformKeyAvailable: Boolean(process.env.GEMINI_API_KEY),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/api/providers/registry', (_req, res) => {
+  res.json({
+    providers: PROVIDERS,
+    models: MODEL_REGISTRY,
+    platformDefaultReady: Boolean(process.env.GEMINI_API_KEY),
+  });
+});
+
+app.get('/api/providers/usage', requireAuth, (req, res) => {
+  const snapshots = getUsageSnapshotsForUser(req.user!.uid);
+  res.json({
+    snapshots,
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Public Contact Route
+const contactSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().trim().email().max(254),
+  topic: z.enum(['General Support', 'Education / School Licensing', 'Business / Agency Licensing', 'Sponsorship / Affiliate', 'Privacy / Data Request']),
+  message: z.string().trim().min(10).max(3000),
+});
+
+app.post('/api/contact', contactLimiter, (req, res) => {
+  const parsed = contactSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Please complete all contact fields with a valid email and message.' });
+    return;
+  }
+  const submission = addContactSubmission(parsed.data);
+  res.status(201).json({ ok: true, id: submission.id });
+});
+
+// BYOK API Key Vault Routes (Strict Auth + Encryption)
+const providerEnum = z.enum(PROVIDER_IDS);
+
+app.get('/api/vault/status', requireAuth, (req, res) => {
+  const statuses = getVaultStatusForUser(req.user!.uid);
+  res.json({ statuses });
+});
+
+const saveKeySchema = z.object({
+  provider: providerEnum,
+  apiKey: z.string().trim().min(8).max(300),
+  accountId: z.string().trim().max(128).optional(),
+});
+
+app.post('/api/vault/save', requireAuth, vaultLimiter, async (req, res) => {
+  const parsed = saveKeySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid API key format.' });
+    return;
+  }
+  try {
+    const status = saveVaultKey(
+      req.user!.uid,
+      parsed.data.provider,
+      parsed.data.apiKey,
+      parsed.data.accountId,
+    );
+    res.json({ status });
+  } catch (err) {
+    recordSafeError('/api/vault/save', err);
+    res.status(500).json({ error: 'Failed to store API key securely.' });
+  }
+});
+
+app.post('/api/vault/test', requireAuth, vaultLimiter, async (req, res) => {
+  const parsed = z.object({ provider: providerEnum }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid provider.' });
+    return;
+  }
+  try {
+    const result = await testVaultKey(req.user!.uid, parsed.data.provider);
+    res.json(result);
+  } catch (err) {
+    recordSafeError('/api/vault/test', err);
+    const msg = err instanceof Error ? redactApiSecrets(err.message) : 'Test failed';
+    res.status(400).json({ ok: false, message: msg });
+  }
+});
+
+app.delete('/api/vault/:provider', requireAuth, vaultLimiter, (req, res) => {
+  const parsed = providerEnum.safeParse(req.params.provider);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid provider.' });
+    return;
+  }
+  deleteVaultKey(req.user!.uid, parsed.data as ProviderId);
+  res.json({ ok: true, statuses: getVaultStatusForUser(req.user!.uid) });
+});
+
+app.delete('/api/account/vault-wipe', requireAuth, (req, res) => {
+  deleteAllVaultKeysForUser(req.user!.uid);
+  res.json({ ok: true });
+});
+
+// AI Generation Routes
+const ocrSchema = z.object({
+  base64Data: z.string().min(10).max(11_000_000),
+  mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp']),
+});
+
+app.post('/api/ai/ocr', requireAuth, aiLimiter, async (req, res) => {
+  const parsed = ocrSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Upload a valid PNG, JPEG, or WebP image (max 8 MB).' });
+    return;
+  }
+  try {
+    const result = await runImageOcr(req.user!.uid, parsed.data.base64Data, parsed.data.mimeType);
+    res.json(result);
+  } catch (err) {
+    recordSafeError('/api/ai/ocr', err);
+    res.status(400).json({ error: err instanceof Error ? err.message : 'OCR failed.' });
+  }
+});
+
+const storySchema = z.object({
+  idea: z.string().max(8000).optional(),
+  sourceText: z.string().max(40000).optional(),
+  fidelity: z.enum(['faithful', 'creative']).optional(),
+  style: z.string().min(1).max(64),
+  length: z.enum(['Short', 'Medium', 'Long', 'Custom']),
+  customWordCount: z.number().int().min(150).max(4000).optional(),
+  audience: z.string().min(1).max(64),
+  language: z.string().min(1).max(32),
+  tone: z.string().min(1).max(64),
+  sceneCount: z.number().int().min(2).max(20),
+  characterCount: z.number().int().min(1).max(12),
+  narrationStyle: z.string().min(1).max(64),
+  mainCharacter: z.string().max(300).optional(),
+  setting: z.string().max(300).optional(),
+  desiredEnding: z.string().max(400).optional(),
+  additionalInstructions: z.string().max(1000).optional(),
+  provider: providerEnum.default('gemini'),
+  model: z.string().min(1).max(120).default('gemini-helium'),
+});
+
+app.post('/api/ai/story', requireAuth, aiLimiter, async (req, res) => {
+  const parsed = storySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid story generation parameters.' });
+    return;
+  }
+  if (!parsed.data.idea?.trim() && !parsed.data.sourceText?.trim()) {
+    res.status(400).json({ error: 'Provide either a story idea or uploaded document text.' });
+    return;
+  }
+  try {
+    const result = await generateStory(req.user!.uid, parsed.data);
+    res.json(result);
+  } catch (err) {
+    recordSafeError('/api/ai/story', err);
+    res.status(400).json({
+      error: err instanceof Error ? redactApiSecrets(err.message) : 'Story generation failed.',
+    });
+  }
+});
+
+const refineSchema = z.object({
+  action: z.enum(['regenerate', 'expand', 'shorten', 'polish']),
+  sectionName: z.string().min(1).max(80),
+  currentText: z.string().min(1).max(20000),
+  contextSummary: z.string().max(2000).default(''),
+  language: z.string().min(1).max(32).default('English'),
+  tone: z.string().min(1).max(64).default('Balanced'),
+  provider: providerEnum.optional(),
+  model: z.string().min(1).max(120).optional(),
+});
+
+app.post('/api/ai/refine', requireAuth, aiLimiter, async (req, res) => {
+  const parsed = refineSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid refinement request.' });
+    return;
+  }
+  try {
+    const result = await refineStorySection(req.user!.uid, parsed.data);
+    res.json(result);
+  } catch (err) {
+    recordSafeError('/api/ai/refine', err);
+    res.status(400).json({
+      error: err instanceof Error ? redactApiSecrets(err.message) : 'Refinement failed.',
+    });
+  }
+});
+
+const comicSchema = z.object({
+  storyTitle: z.string().min(1).max(160),
+  storyBody: z.string().min(10).max(30000),
+  style: z.string().min(1).max(64),
+  pageCount: z.number().int().min(1).max(6),
+  panelsPerPage: z.number().int().min(2).max(6),
+  provider: providerEnum.optional(),
+  model: z.string().min(1).max(120).optional(),
+});
+
+app.post('/api/ai/comic', requireAuth, aiLimiter, async (req, res) => {
+  const parsed = comicSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid comic conversion parameters.' });
+    return;
+  }
+  try {
+    const result = await generateComicScript(req.user!.uid, parsed.data);
+    res.json(result);
+  } catch (err) {
+    recordSafeError('/api/ai/comic', err);
+    res.status(400).json({
+      error: err instanceof Error ? redactApiSecrets(err.message) : 'Comic conversion failed.',
+    });
+  }
+});
+
+const imageSchema = z.object({
+  prompt: z.string().trim().min(3).max(2000),
+  negativePrompt: z.string().max(500).optional(),
+  style: z.string().max(64).default('Editorial Illustration'),
+  aspectRatio: z.string().max(16).default('1:1'),
+  resolution: z.string().max(16).optional(),
+  provider: providerEnum,
+  model: z.string().min(1).max(120),
+});
+
+app.post('/api/ai/image', requireAuth, aiLimiter, async (req, res) => {
+  const parsed = imageSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid image generation parameters.' });
+    return;
+  }
+  try {
+    const result = await generateStudioImage(req.user!.uid, parsed.data);
+    res.json(result);
+  } catch (err) {
+    recordSafeError('/api/ai/image', err);
+    res.status(400).json({
+      error: err instanceof Error ? redactApiSecrets(err.message) : 'Image generation failed.',
+    });
+  }
+});
+
+// Free Neural TTS Catalog (140+ locales, 300+ voices, 14 tone presets — no API key required)
+app.get('/api/ai/tts/catalog', async (_req, res) => {
+  try {
+    const catalog = await getNeuralTtsCatalog();
+    res.json(catalog);
+  } catch (err) {
+    recordSafeError('/api/ai/tts/catalog', err);
+    res.status(500).json({ error: 'Could not load voice catalog.' });
+  }
+});
+
+const ttsProviderEnum = z.enum(['free-neural', ...PROVIDER_IDS] as [string, ...string[]]);
+
+const ttsSchema = z.object({
+  provider: ttsProviderEnum,
+  model: z.string().min(1).max(120),
+  language: z.string().min(2).max(32),
+  voice: z.string().min(1).max(100),
+  tonePreset: z.string().max(40).optional(),
+  styleDirection: z.string().max(260).optional(),
+  ratePct: z.number().min(-50).max(100).optional(),
+  pitchPct: z.number().min(-40).max(40).optional(),
+  volumePct: z.number().min(-50).max(50).optional(),
+  text: z.string().trim().min(1).max(8000),
+  multiSpeaker: z.boolean().optional(),
+  speaker2Name: z.string().max(40).optional(),
+  speaker2Voice: z.string().max(100).optional(),
+  speaker2Text: z.string().max(2000).optional(),
+});
+
+app.post('/api/ai/tts', requireAuth, aiLimiter, async (req, res) => {
+  const parsed = ttsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid text-to-speech parameters.' });
+    return;
+  }
+  try {
+    if (parsed.data.provider === 'free-neural') {
+      const neural = await synthesizeNeuralSpeech({
+        voice: parsed.data.voice,
+        text: parsed.data.text,
+        tonePreset: parsed.data.tonePreset,
+        styleDirection: parsed.data.styleDirection,
+        ratePct: parsed.data.ratePct,
+        pitchPct: parsed.data.pitchPct,
+        volumePct: parsed.data.volumePct,
+      });
+      res.json({
+        audioBase64: neural.audioBase64,
+        mimeType: neural.mimeType,
+        provider: 'free-neural',
+        model: 'edge-neural-tts',
+        usedByok: false,
+        appliedProsody: neural.appliedProsody,
+      });
+      return;
+    }
+
+    const result = await synthesizeSpeech(req.user!.uid, {
+      ...parsed.data,
+      provider: parsed.data.provider as ProviderId,
+    });
+    res.json(result);
+  } catch (err) {
+    recordSafeError('/api/ai/tts', err);
+    res.status(400).json({
+      error: err instanceof Error ? redactApiSecrets(err.message) : 'Audio generation failed.',
+    });
+  }
+});
+
+// Protected Admin Route
+app.get('/api/admin/overview', requireAuth, requireAdmin, (_req, res) => {
+  res.json(getAdminRuntimeOverview());
+});
+
+// Vite / Static Frontend Setup
+async function startServer() {
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`StoryFrame AI server listening on port ${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start StoryFrame AI server:', err);
+  process.exit(1);
+});

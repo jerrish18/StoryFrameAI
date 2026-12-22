@@ -1,0 +1,1425 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Film,
+  GripVertical,
+  Headphones,
+  Image as ImageIcon,
+  Images,
+  Loader2,
+  Music,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Shuffle,
+  Square,
+  Trash2,
+  Undo2,
+  Upload,
+  Volume2,
+  X,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { StudioLayout } from '../../components/StudioLayout';
+import { useProjects } from '../../context/ProjectContext';
+import { useToast } from '../../context/ToastContext';
+import { downloadBlob, sanitizeFilename } from '../../lib/exporters';
+import {
+  importLibraryAudioToProject,
+  listFreeAudioLibrary,
+  listMediaForProject,
+  saveMediaAsset,
+  type StoredMediaAsset,
+} from '../../lib/mediaDb';
+import {
+  computeSceneTimeline,
+  drawCompleteSceneFrame,
+  getIncludedScenes,
+  getVideoDimensions,
+  isSceneIncluded,
+  measureBlobAudioDuration,
+  renderProjectMp4,
+  renumberScenes,
+  sanitizeDurationSec,
+  shuffleScenes,
+  type RenderProgress,
+} from '../../lib/videoPipeline';
+import type { SceneItem, VideoSettings } from '../../types/storyframe';
+
+const MAX_VIDEO_SECONDS = 300;
+const LIB_PREFIX = 'lib::';
+
+export function VideoStudioPage() {
+  const { activeProject, updateActiveProject, createEmptyProject } = useProjects();
+  const { confirm, notify } = useToast();
+
+  const [mediaAssets, setMediaAssets] = useState<StoredMediaAsset[]>([]);
+  const [libraryAudioAssets, setLibraryAudioAssets] = useState<StoredMediaAsset[]>([]);
+  const [rendering, setRendering] = useState(false);
+  const [progress, setProgress] = useState<RenderProgress>({
+    stage: 'preparing',
+    message: 'Ready',
+    percent: 0,
+  });
+  const [renderError, setRenderError] = useState('');
+  const [previewIdx, setPreviewIdx] = useState(0); // index within includedScenes
+  const [isPlayingPreview, setIsPlayingPreview] = useState(false);
+  const [exportedVideoUrl, setExportedVideoUrl] = useState<string | null>(null);
+  const [exportedBlob, setExportedBlob] = useState<Blob | null>(null);
+  const [exportedSummary, setExportedSummary] = useState('');
+
+  // Scene management UI state
+  const [expandedEditId, setExpandedEditId] = useState<string | null>(null);
+  const [dragSceneId, setDragSceneId] = useState<string | null>(null);
+  const [dragOverSceneId, setDragOverSceneId] = useState<string | null>(null);
+  const [preShuffleOrder, setPreShuffleOrder] = useState<string[] | null>(null);
+
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cancelRenderRef = useRef(false);
+  const previewTimerRef = useRef<number | null>(null);
+  const previewSceneAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewFullAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewMusicRef = useRef<HTMLAudioElement | null>(null);
+
+  const loadAssets = async (pid: string) => {
+    const [projAssets, libAssets] = await Promise.all([
+      listMediaForProject(pid),
+      listFreeAudioLibrary(),
+    ]);
+    setMediaAssets(projAssets);
+    setLibraryAudioAssets(libAssets);
+  };
+
+  useEffect(() => {
+    if (!activeProject) return;
+    void loadAssets(activeProject.id);
+  }, [activeProject?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (exportedVideoUrl) URL.revokeObjectURL(exportedVideoUrl);
+    };
+  }, [exportedVideoUrl]);
+
+  // Stop live preview on unmount
+  useEffect(() => {
+    return () => {
+      if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
+      previewSceneAudioRef.current?.pause();
+      previewFullAudioRef.current?.pause();
+      previewMusicRef.current?.pause();
+    };
+  }, []);
+
+  const settings: VideoSettings = activeProject?.videoSettings || {
+    aspectRatio: '16:9',
+    transition: 'fade',
+    showCaptions: true,
+    showTextOverlay: true,
+    bgMusicVolume: 0.25,
+    audioMixMode: 'both',
+    autoFitDurations: true,
+  };
+
+  const scenes: SceneItem[] = activeProject?.scenes || [];
+  const includedScenes = useMemo(() => getIncludedScenes(scenes), [scenes]);
+  const audioAssets = useMemo(() => mediaAssets.filter((a) => a.kind === 'audio'), [mediaAssets]);
+  const musicAssets = useMemo(() => mediaAssets.filter((a) => a.kind === 'music'), [mediaAssets]);
+  const imageMap = useMemo(
+    () => new Map(mediaAssets.filter((a) => a.kind === 'image').map((a) => [a.id, a.dataUrl])),
+    [mediaAssets],
+  );
+
+  // Timeline strictly computed on included scenes so preview & render match exactly
+  const timelineMeta = useMemo(() => {
+    const durMap = new Map<string, number>();
+    for (const sc of includedScenes) {
+      if (sc.audioDurationSec && sc.audioDurationSec > 0) durMap.set(sc.id, sc.audioDurationSec);
+    }
+    return computeSceneTimeline(includedScenes, durMap, 0, settings);
+  }, [includedScenes, settings]);
+
+  const entryBySceneId = useMemo(
+    () => new Map(timelineMeta.entries.map((e) => [e.scene.id, e])),
+    [timelineMeta.entries],
+  );
+
+  const safePreviewIdx = includedScenes.length
+    ? Math.max(0, Math.min(includedScenes.length - 1, previewIdx))
+    : 0;
+
+  useEffect(() => {
+    if (previewIdx !== safePreviewIdx) {
+      setPreviewIdx(safePreviewIdx);
+    }
+  }, [previewIdx, safePreviewIdx]);
+
+  const totalSec = Math.round(timelineMeta.totalDurationSec);
+  const scenesWithAudioCount = includedScenes.filter((s) => Boolean(s.audioAssetId)).length;
+  const hasFullStoryAudio = Boolean(
+    settings.fullStoryAudioAssetId && audioAssets.some((a) => a.id === settings.fullStoryAudioAssetId),
+  );
+
+  // Draw preview frame whenever selected included scene or visual settings change
+  useEffect(() => {
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return;
+    const { w, h } = getVideoDimensions(settings.aspectRatio);
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const scene = includedScenes[safePreviewIdx];
+    if (!scene) {
+      ctx.fillStyle = '#0f1629';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textBaseline = 'middle';
+      const msg = scenes.length
+        ? 'Select at least one scene to preview the final video'
+        : 'Add scenes or image frames to compose your video';
+      ctx.fillText(msg, 48, h / 2);
+      return;
+    }
+
+    const imgUrl = scene.mediaAssetId ? imageMap.get(scene.mediaAssetId) : undefined;
+    if (imgUrl) {
+      const img = new Image();
+      img.onload = () => drawCompleteSceneFrame(ctx, scene, img, w, h, safePreviewIdx, settings);
+      img.onerror = () => drawCompleteSceneFrame(ctx, scene, undefined, w, h, safePreviewIdx, settings);
+      img.src = imgUrl;
+    } else {
+      drawCompleteSceneFrame(ctx, scene, undefined, w, h, safePreviewIdx, settings);
+    }
+  }, [safePreviewIdx, includedScenes, scenes.length, settings, imageMap]);
+
+  const stopLivePreview = () => {
+    setIsPlayingPreview(false);
+    if (previewTimerRef.current) {
+      window.clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+    previewSceneAudioRef.current?.pause();
+    previewFullAudioRef.current?.pause();
+    previewMusicRef.current?.pause();
+  };
+
+  const playScenePreviewStep = (idx: number) => {
+    if (idx >= timelineMeta.entries.length) {
+      stopLivePreview();
+      setPreviewIdx(0);
+      return;
+    }
+    setPreviewIdx(idx);
+    const entry = timelineMeta.entries[idx];
+    const mixMode = settings.audioMixMode || 'both';
+    const includePerScene = mixMode === 'per_scene' || mixMode === 'both';
+
+    if (previewSceneAudioRef.current) {
+      previewSceneAudioRef.current.pause();
+      previewSceneAudioRef.current = null;
+    }
+    if (includePerScene && entry.scene.audioAssetId) {
+      const asset = audioAssets.find((a) => a.id === entry.scene.audioAssetId);
+      if (asset) {
+        const audio = new Audio(asset.dataUrl);
+        previewSceneAudioRef.current = audio;
+        audio.play().catch(() => {});
+      }
+    }
+
+    previewTimerRef.current = window.setTimeout(() => {
+      playScenePreviewStep(idx + 1);
+    }, Math.max(1000, Math.round(entry.durationSec * 1000)));
+  };
+
+  const startLivePreview = (startAt = 0) => {
+    if (!includedScenes.length) return;
+    stopLivePreview();
+    setIsPlayingPreview(true);
+
+    const mixMode = settings.audioMixMode || 'both';
+    const includeFullStory = mixMode === 'full_story' || mixMode === 'both';
+    if (includeFullStory && settings.fullStoryAudioAssetId && startAt === 0) {
+      const asset = audioAssets.find((a) => a.id === settings.fullStoryAudioAssetId);
+      if (asset) {
+        const fullAudio = new Audio(asset.dataUrl);
+        fullAudio.volume = mixMode === 'both' && scenesWithAudioCount > 0 ? 0.65 : 1.0;
+        previewFullAudioRef.current = fullAudio;
+        fullAudio.play().catch(() => {});
+      }
+    }
+
+    if (settings.bgMusicAssetId) {
+      const music = musicAssets.find((m) => m.id === settings.bgMusicAssetId);
+      if (music) {
+        const mAudio = new Audio(music.dataUrl);
+        mAudio.loop = true;
+        mAudio.volume = Math.max(0, Math.min(1, settings.bgMusicVolume ?? 0.25));
+        previewMusicRef.current = mAudio;
+        mAudio.play().catch(() => {});
+      }
+    }
+
+    playScenePreviewStep(startAt);
+  };
+
+  if (!activeProject) {
+    return (
+      <StudioLayout title="Video Studio">
+        <div className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-8 text-center max-w-lg mx-auto">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">No Video Project Active</h1>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            Create a project or open a storyboard to arrange frames, preview the sequence, and render frame-exact MP4 videos with merged narration.
+          </p>
+          <button
+            type="button"
+            onClick={() => void createEmptyProject('video', 'New Video Project')}
+            className="mt-5 px-4 py-2 text-sm font-semibold rounded-lg bg-violet-600 text-white"
+          >
+            Create Video Project
+          </button>
+        </div>
+      </StudioLayout>
+    );
+  }
+
+  const updateSettings = (patch: Partial<VideoSettings>) => {
+    updateActiveProject((prev) => ({
+      ...prev,
+      videoSettings: { ...settings, ...patch },
+    }));
+  };
+
+  const updateScene = (sceneId: string, patch: Partial<SceneItem>) => {
+    updateActiveProject((prev) => ({
+      ...prev,
+      scenes: (prev.scenes || []).map((s) => (s.id === sceneId ? { ...s, ...patch } : s)),
+    }));
+  };
+
+  const addBlankScene = () => {
+    const nextNum = scenes.length + 1;
+    const created: SceneItem = {
+      id: `sc_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      sceneNumber: nextNum,
+      title: `Scene ${nextNum}`,
+      description: '',
+      characters: [],
+      location: '',
+      cameraAngle: '',
+      visualComposition: '',
+      dialogue: '',
+      narration: '',
+      imagePrompt: '',
+      durationSec: 5,
+      includeInVideo: true,
+    };
+    updateActiveProject((prev) => ({ ...prev, scenes: renumberScenes([...(prev.scenes || []), created]) }), true);
+    setExpandedEditId(created.id);
+    notify(`Added Scene ${nextNum}.`, 'success');
+  };
+
+  const handleAddImageFrames = async (files: FileList | null) => {
+    if (!files || !files.length) return;
+    const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+    const valid = Array.from(files).filter((f) => allowed.includes(f.type) && f.size <= 10 * 1024 * 1024);
+    if (!valid.length) {
+      notify('Select PNG, JPEG, or WebP images under 10 MB each.', 'error');
+      return;
+    }
+
+    const appended: SceneItem[] = [];
+    const baseNum = scenes.length;
+    for (let i = 0; i < valid.length; i++) {
+      const file = valid[i];
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read image'));
+        reader.readAsDataURL(file);
+      });
+      const sceneId = `sc_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`;
+      const assetId = `img_${activeProject.id}_${sceneId}`;
+      await saveMediaAsset({
+        id: assetId,
+        projectId: activeProject.id,
+        kind: 'image',
+        mimeType: file.type || 'image/png',
+        name: file.name,
+        dataUrl,
+        createdAt: new Date().toISOString(),
+      });
+      const stem = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+      appended.push({
+        id: sceneId,
+        sceneNumber: baseNum + i + 1,
+        title: stem || `Frame ${baseNum + i + 1}`,
+        description: '',
+        characters: [],
+        location: '',
+        cameraAngle: '',
+        visualComposition: '',
+        dialogue: '',
+        narration: '',
+        imagePrompt: '',
+        mediaAssetId: assetId,
+        durationSec: 5,
+        includeInVideo: true,
+      });
+    }
+
+    await loadAssets(activeProject.id);
+    updateActiveProject((prev) => ({ ...prev, scenes: renumberScenes([...(prev.scenes || []), ...appended]) }), true);
+    notify(`Added ${appended.length} image frame${appended.length === 1 ? '' : 's'} to the timeline.`, 'success');
+  };
+
+  const moveScene = (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= scenes.length) return;
+    const copy = [...scenes];
+    const [item] = copy.splice(index, 1);
+    copy.splice(target, 0, item);
+    updateActiveProject((prev) => ({ ...prev, scenes: renumberScenes(copy) }), true);
+  };
+
+  const reorderByDrop = (fromId: string, toId: string) => {
+    if (!fromId || !toId || fromId === toId) return;
+    const fromIdx = scenes.findIndex((s) => s.id === fromId);
+    const toIdx = scenes.findIndex((s) => s.id === toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const copy = [...scenes];
+    const [moved] = copy.splice(fromIdx, 1);
+    copy.splice(toIdx, 0, moved);
+    updateActiveProject((prev) => ({ ...prev, scenes: renumberScenes(copy) }), true);
+  };
+
+  const handleShuffleScenes = () => {
+    if (scenes.length < 2) return;
+    setPreShuffleOrder(scenes.map((s) => s.id));
+    updateActiveProject((prev) => ({ ...prev, scenes: shuffleScenes(prev.scenes || []) }), true);
+    setPreviewIdx(0);
+    notify('Shuffled frame order. Click "Undo Shuffle" to restore.', 'info');
+  };
+
+  const handleUndoShuffle = () => {
+    if (!preShuffleOrder) return;
+    const byId = new Map(scenes.map((s) => [s.id, s]));
+    const restored: SceneItem[] = [];
+    for (const id of preShuffleOrder) {
+      const match = byId.get(id);
+      if (match) {
+        restored.push(match);
+        byId.delete(id);
+      }
+    }
+    for (const leftover of byId.values()) restored.push(leftover);
+    updateActiveProject((prev) => ({ ...prev, scenes: renumberScenes(restored) }), true);
+    setPreShuffleOrder(null);
+    notify('Restored previous frame order.', 'success');
+  };
+
+  const setAllIncluded = (include: boolean) => {
+    updateActiveProject(
+      (prev) => ({
+        ...prev,
+        scenes: (prev.scenes || []).map((s) => ({ ...s, includeInVideo: include })),
+      }),
+      true,
+    );
+  };
+
+  const handleDeleteScene = async (sc: SceneItem) => {
+    const ok = await confirm({
+      title: `Remove "${sc.title}"?`,
+      message: 'This frame will be deleted from the project timeline.',
+      confirmLabel: 'Delete Frame',
+      destructive: true,
+    });
+    if (!ok) return;
+    stopLivePreview();
+    if (expandedEditId === sc.id) setExpandedEditId(null);
+    updateActiveProject(
+      (prev) => ({ ...prev, scenes: renumberScenes((prev.scenes || []).filter((s) => s.id !== sc.id)) }),
+      true,
+    );
+    notify(`Deleted "${sc.title}".`, 'info');
+  };
+
+  const handleUploadAudioFile = async (
+    file: File,
+    target: { kind: 'music' } | { kind: 'full_story' } | { kind: 'scene'; sceneId: string },
+  ) => {
+    if (file.size > 20 * 1024 * 1024) {
+      notify('Audio file exceeds the 20 MB limit.', 'error');
+      return;
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to read audio file'));
+      reader.readAsDataURL(file);
+    });
+    const measuredSec = await measureBlobAudioDuration(file);
+    const assetId = `${target.kind === 'music' ? 'music' : 'audio'}_${activeProject.id}_${Date.now()}`;
+    await saveMediaAsset({
+      id: assetId,
+      projectId: activeProject.id,
+      kind: target.kind === 'music' ? 'music' : 'audio',
+      mimeType: file.type || 'audio/mpeg',
+      name: file.name,
+      dataUrl,
+      createdAt: new Date().toISOString(),
+    });
+    await loadAssets(activeProject.id);
+
+    if (target.kind === 'music') {
+      updateSettings({ bgMusicAssetId: assetId, bgMusicName: file.name });
+      notify(`Background music "${file.name}" attached.`, 'success');
+    } else if (target.kind === 'full_story') {
+      updateSettings({ fullStoryAudioAssetId: assetId, fullStoryAudioName: file.name });
+      notify(`Full-story narration "${file.name}" attached.`, 'success');
+    } else {
+      updateActiveProject((prev) => ({
+        ...prev,
+        scenes: (prev.scenes || []).map((s) =>
+          s.id === target.sceneId
+            ? {
+                ...s,
+                audioAssetId: assetId,
+                audioDurationSec: measuredSec || s.audioDurationSec,
+                durationSec:
+                  measuredSec > 0 ? Math.max(sanitizeDurationSec(s.durationSec, 6), Math.ceil(measuredSec)) : s.durationSec,
+              }
+            : s,
+        ),
+      }));
+      notify(`Narration "${file.name}" attached to scene.`, 'success');
+    }
+  };
+
+  const handleSelectAudioOption = async (
+    rawValue: string,
+    target: { kind: 'full_story' } | { kind: 'scene'; sceneId: string },
+  ) => {
+    if (!rawValue) {
+      if (target.kind === 'full_story') {
+        updateSettings({ fullStoryAudioAssetId: undefined, fullStoryAudioName: undefined });
+      } else {
+        updateScene(target.sceneId, { audioAssetId: undefined, audioDurationSec: undefined });
+      }
+      return;
+    }
+
+    if (rawValue.startsWith(LIB_PREFIX)) {
+      const libId = rawValue.slice(LIB_PREFIX.length);
+      const copied = await importLibraryAudioToProject(libId, activeProject.id);
+      if (!copied) {
+        notify('Could not import clip from Free Audio Library.', 'error');
+        return;
+      }
+      let measuredSec = 0;
+      try {
+        const resp = await fetch(copied.dataUrl);
+        const blob = await resp.blob();
+        measuredSec = await measureBlobAudioDuration(blob);
+      } catch {
+        measuredSec = 0;
+      }
+      await loadAssets(activeProject.id);
+
+      if (target.kind === 'full_story') {
+        updateSettings({ fullStoryAudioAssetId: copied.id, fullStoryAudioName: copied.name });
+        notify(`Imported "${copied.name}" from Free Audio Library as Full-Story Track.`, 'success');
+      } else {
+        updateActiveProject((prev) => ({
+          ...prev,
+          scenes: (prev.scenes || []).map((s) =>
+            s.id === target.sceneId
+              ? {
+                  ...s,
+                  audioAssetId: copied.id,
+                  audioDurationSec: measuredSec || s.audioDurationSec,
+                  durationSec:
+                    measuredSec > 0 ? Math.max(sanitizeDurationSec(s.durationSec, 6), Math.ceil(measuredSec)) : s.durationSec,
+                }
+              : s,
+          ),
+        }));
+        notify(`Imported "${copied.name}" from Free Audio Library onto scene.`, 'success');
+      }
+      return;
+    }
+
+    if (target.kind === 'full_story') {
+      const found = audioAssets.find((a) => a.id === rawValue);
+      updateSettings({ fullStoryAudioAssetId: rawValue, fullStoryAudioName: found?.name });
+    } else {
+      const found = audioAssets.find((a) => a.id === rawValue);
+      let measuredSec = 0;
+      if (found) {
+        try {
+          const resp = await fetch(found.dataUrl);
+          measuredSec = await measureBlobAudioDuration(await resp.blob());
+        } catch {
+          measuredSec = 0;
+        }
+      }
+      updateScene(target.sceneId, {
+        audioAssetId: rawValue,
+        audioDurationSec: measuredSec || undefined,
+      });
+    }
+  };
+
+  const handleUploadSceneFrame = async (sceneId: string, file: File) => {
+    const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      notify('Upload a PNG, JPEG, or WebP image for video frames.', 'error');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      notify('Scene frame image exceeds the 10 MB limit.', 'error');
+      return;
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Failed to read image'));
+      reader.readAsDataURL(file);
+    });
+    const assetId = `img_${activeProject.id}_${sceneId}`;
+    await saveMediaAsset({
+      id: assetId,
+      projectId: activeProject.id,
+      kind: 'image',
+      mimeType: file.type || 'image/png',
+      name: file.name,
+      dataUrl,
+      createdAt: new Date().toISOString(),
+    });
+    await loadAssets(activeProject.id);
+    updateScene(sceneId, { mediaAssetId: assetId });
+    notify('Frame image updated.', 'success');
+  };
+
+  const handleRenderMp4 = async () => {
+    if (!includedScenes.length) {
+      setRenderError('Select at least one scene to include before rendering a video.');
+      return;
+    }
+    if (totalSec > MAX_VIDEO_SECONDS) {
+      setRenderError(`Estimated duration (${totalSec}s) exceeds the ${MAX_VIDEO_SECONDS}s browser memory limit.`);
+      return;
+    }
+    stopLivePreview();
+    setRenderError('');
+    setRendering(true);
+    setProgress({ stage: 'preparing', message: 'Preparing scene timeline...', percent: 2 });
+    cancelRenderRef.current = false;
+
+    try {
+      const result = await renderProjectMp4({
+        scenes: includedScenes,
+        settings,
+        imageMap,
+        audioAssets: audioAssets.map((a) => ({ id: a.id, dataUrl: a.dataUrl, name: a.name })),
+        musicAssets: musicAssets.map((m) => ({ id: m.id, dataUrl: m.dataUrl, name: m.name })),
+        isCancelled: () => cancelRenderRef.current,
+        onProgress: setProgress,
+      });
+
+      const outUrl = URL.createObjectURL(result.blob);
+      setExportedBlob(result.blob);
+      setExportedVideoUrl(outUrl);
+      setExportedSummary(
+        `${result.sceneCount} selected scene${result.sceneCount === 1 ? '' : 's'} merged · ${result.totalDurationSec.toFixed(1)}s · ${
+          result.hasAudio ? 'Audio & Music Merged (AAC)' : 'Silent Video (no audio attached)'
+        }`,
+      );
+      downloadBlob(result.blob, sanitizeFilename(activeProject.title, 'mp4'));
+      notify(
+        result.hasAudio
+          ? `MP4 rendered with ${result.sceneCount} selected scenes and merged audio!`
+          : `MP4 rendered with ${result.sceneCount} selected scenes.`,
+        'success',
+      );
+    } catch (err) {
+      if (err instanceof Error && err.message === 'CANCELLED') {
+        notify('MP4 rendering cancelled.', 'info');
+      } else {
+        setRenderError(err instanceof Error ? err.message : 'MP4 video rendering failed.');
+      }
+    } finally {
+      setRendering(false);
+    }
+  };
+
+  return (
+    <StudioLayout title="Video Studio">
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Video Studio</h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              Arrange, shuffle, edit, select which frames to include, preview the exact sequence order, import Free Audio Library clips, and render a frame-exact MP4.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              to="/app/free-audio"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-700 dark:text-slate-200 hover:border-cyan-500/50 whitespace-nowrap"
+            >
+              <Headphones className="w-3.5 h-3.5 text-cyan-500" />
+              <span>Free Audio Library</span>
+            </Link>
+            {rendering ? (
+              <button
+                type="button"
+                onClick={() => {
+                  cancelRenderRef.current = true;
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg bg-rose-600 text-white whitespace-nowrap"
+              >
+                <Square className="w-4 h-4" />
+                Cancel ({progress.percent}%)
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!includedScenes.length}
+                onClick={() => void handleRenderMp4()}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-40 whitespace-nowrap"
+              >
+                <Film className="w-4 h-4" />
+                Render & Export MP4 ({includedScenes.length})
+              </button>
+            )}
+          </div>
+        </div>
+
+        {renderError && (
+          <div className="p-4 rounded-xl border border-rose-500/40 bg-rose-500/10 text-sm text-rose-700 dark:text-rose-200">
+            {renderError}
+          </div>
+        )}
+
+        {rendering && (
+          <div className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4 space-y-2">
+            <div className="flex items-center justify-between text-xs tabular-nums">
+              <span className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-500" />
+                {progress.message}
+              </span>
+              <span className="font-semibold text-slate-900 dark:text-white">{progress.percent}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-slate-200 dark:bg-[#070B14] overflow-hidden">
+              <div
+                className="h-full bg-violet-600 transition-all"
+                style={{ width: `${progress.percent}%` }}
+              />
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Encoding deterministically via FFmpeg.wasm — all {includedScenes.length} selected scenes and audio tracks merge frame-accurately.
+            </p>
+          </div>
+        )}
+
+        {/* Complete Sequence Filmstrip Preview */}
+        <section className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
+              Final Video Sequence Preview ({includedScenes.length} of {scenes.length} selected · ~{totalSec}s)
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              Only frames shown in this strip will be rendered into the final MP4. Click any frame to jump.
+            </div>
+          </div>
+
+          {includedScenes.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#1F2A44] py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              No frames selected for video. Check “Include” on any scene below or add new image frames.
+            </div>
+          ) : (
+            <div className="flex gap-2.5 overflow-x-auto pb-1.5">
+              {includedScenes.map((sc, idx) => {
+                const imgUrl = sc.mediaAssetId ? imageMap.get(sc.mediaAssetId) : undefined;
+                const entry = timelineMeta.entries[idx];
+                const isActive = idx === safePreviewIdx;
+                const hasClip = Boolean(sc.audioAssetId && audioAssets.some((a) => a.id === sc.audioAssetId));
+                return (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    onClick={() => {
+                      stopLivePreview();
+                      setPreviewIdx(idx);
+                    }}
+                    className={`w-36 shrink-0 text-left rounded-xl border overflow-hidden transition-all ${
+                      isActive
+                        ? 'border-violet-500 ring-2 ring-violet-500/35 bg-violet-500/5'
+                        : 'border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] hover:border-cyan-500/50'
+                    }`}
+                  >
+                    <div className="aspect-video bg-slate-900 relative overflow-hidden flex items-center justify-center">
+                      {imgUrl ? (
+                        <img src={imgUrl} alt={sc.title} className="w-full h-full object-cover" />
+                      ) : (
+                        <ImageIcon className="w-5 h-5 text-slate-500" />
+                      )}
+                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-950/80 text-[10px] font-semibold text-white tabular-nums">
+                        #{idx + 1}
+                      </span>
+                      <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-slate-950/80 text-[10px] text-slate-100 tabular-nums">
+                        {(entry?.durationSec ?? sanitizeDurationSec(sc.durationSec, 6)).toFixed(1)}s
+                      </span>
+                      {hasClip && (
+                        <span
+                          className="absolute top-1 right-1 p-1 rounded bg-slate-950/80 text-cyan-400"
+                          title="Narration audio attached"
+                        >
+                          <Volume2 className="w-2.5 h-2.5" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="px-2 py-1.5 text-[11px] font-medium text-slate-800 dark:text-slate-200 truncate">
+                      {sc.title || `Scene ${sc.sceneNumber}`}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <div className="grid lg:grid-cols-12 gap-6">
+          {/* Preview Canvas & Settings */}
+          <div className="lg:col-span-6 space-y-4">
+            <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                <span>
+                  Frame {includedScenes.length ? safePreviewIdx + 1 : 0} of {includedScenes.length} · {settings.aspectRatio}
+                </span>
+                <span>
+                  Total: ~{totalSec}s · Audio: {scenesWithAudioCount}/{includedScenes.length}
+                  {hasFullStoryAudio ? ' + Full-Story' : ''}
+                </span>
+              </div>
+
+              <div className="rounded-xl overflow-hidden bg-slate-950 flex items-center justify-center max-h-[360px]">
+                <canvas ref={previewCanvasRef} className="max-w-full max-h-[360px] object-contain" />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={includedScenes.length <= 1 || safePreviewIdx === 0}
+                    onClick={() => {
+                      stopLivePreview();
+                      setPreviewIdx((p) => Math.max(0, p - 1));
+                    }}
+                    aria-label="Previous frame"
+                    className="p-2 rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-200 hover:border-violet-500/50 disabled:opacity-35"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => (isPlayingPreview ? stopLivePreview() : startLivePreview(0))}
+                    disabled={!includedScenes.length}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-40 whitespace-nowrap"
+                  >
+                    {isPlayingPreview ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    {isPlayingPreview ? 'Stop Preview' : 'Play Sequence with Audio'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={includedScenes.length <= 1 || safePreviewIdx >= includedScenes.length - 1}
+                    onClick={() => {
+                      stopLivePreview();
+                      setPreviewIdx((p) => Math.min(includedScenes.length - 1, p + 1));
+                    }}
+                    aria-label="Next frame"
+                    className="p-2 rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-200 hover:border-violet-500/50 disabled:opacity-35"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  H.264 MP4 + 44.1 kHz AAC audio
+                </span>
+              </div>
+
+              {exportedVideoUrl && (
+                <div className="pt-3 border-t border-slate-200 dark:border-[#1F2A44] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" />
+                      MP4 Ready — {exportedSummary}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        exportedBlob && downloadBlob(exportedBlob, sanitizeFilename(activeProject.title, 'mp4'))
+                      }
+                      className="inline-flex items-center gap-1 underline"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download MP4
+                    </button>
+                  </div>
+                  <video src={exportedVideoUrl} controls className="w-full rounded-lg max-h-64 bg-black" />
+                </div>
+              )}
+            </div>
+
+            {/* Format, Transitions, Full-Story Audio & Background Music */}
+            <div className="rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  Aspect Ratio
+                </label>
+                <select
+                  value={settings.aspectRatio}
+                  onChange={(e) => updateSettings({ aspectRatio: e.target.value as VideoSettings['aspectRatio'] })}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                >
+                  <option value="16:9">16:9 Landscape (1280×720)</option>
+                  <option value="9:16">9:16 Vertical (720×1280)</option>
+                  <option value="1:1">1:1 Square (720×720)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  Scene Transition
+                </label>
+                <select
+                  value={settings.transition}
+                  onChange={(e) => updateSettings({ transition: e.target.value as VideoSettings['transition'] })}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                >
+                  <option value="fade">Smooth Crossfade</option>
+                  <option value="slide">Horizontal Slide</option>
+                  <option value="cut">Hard Cut</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                  Narration Audio Mix Mode
+                </label>
+                <select
+                  value={settings.audioMixMode || 'both'}
+                  onChange={(e) =>
+                    updateSettings({
+                      audioMixMode: e.target.value as VideoSettings['audioMixMode'],
+                    })
+                  }
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                >
+                  <option value="both">Both (Per-Scene + Full-Story)</option>
+                  <option value="per_scene">Per-Scene Narration Only</option>
+                  <option value="full_story">Full-Story Master Track Only</option>
+                </select>
+              </div>
+
+              <label className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-200 sm:pt-4">
+                <input
+                  type="checkbox"
+                  checked={settings.autoFitDurations !== false}
+                  onChange={(e) => updateSettings({ autoFitDurations: e.target.checked })}
+                  className="accent-violet-600 mt-0.5"
+                />
+                <span>
+                  Auto-extend frames to fit narration
+                  <span className="block text-[10px] text-slate-500">
+                    Uncheck to lock exact manual durations
+                  </span>
+                </span>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={settings.showCaptions}
+                  onChange={(e) => updateSettings({ showCaptions: e.target.checked })}
+                  className="accent-violet-600"
+                />
+                Burn-in Narration Captions
+              </label>
+
+              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={settings.showTextOverlay}
+                  onChange={(e) => updateSettings({ showTextOverlay: e.target.checked })}
+                  className="accent-violet-600"
+                />
+                Show Scene Title Overlay
+              </label>
+
+              {/* Full-Story Master Narration Track */}
+              <div className="sm:col-span-2 pt-3 border-t border-slate-200 dark:border-[#1F2A44] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Volume2 className="w-3.5 h-3.5 text-violet-500" />
+                    <span>Full-Story Master Narration Track</span>
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] cursor-pointer hover:border-violet-500/50">
+                    <Upload className="w-3 h-3" />
+                    Upload Narration
+                    <input
+                      type="file"
+                      accept="audio/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleUploadAudioFile(f, { kind: 'full_story' });
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <select
+                  value={settings.fullStoryAudioAssetId || ''}
+                  onChange={(e) => void handleSelectAudioOption(e.target.value, { kind: 'full_story' })}
+                  className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                >
+                  <option value="">None (use per-scene narration clips only)</option>
+                  {audioAssets.length > 0 && (
+                    <optgroup label="Project Audio">
+                      {audioAssets.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {libraryAudioAssets.length > 0 && (
+                    <optgroup label="Free Audio Library (One-Click Import)">
+                      {libraryAudioAssets.map((a) => (
+                        <option key={a.id} value={`${LIB_PREFIX}${a.id}`}>
+                          Import: {a.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                {libraryAudioAssets.length === 0 && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Tip: Create reusable clips in{' '}
+                    <Link to="/app/free-audio" className="text-cyan-600 dark:text-cyan-400 hover:underline">
+                      Free Audio Generator
+                    </Link>{' '}
+                    to import them here in one click.
+                  </p>
+                )}
+              </div>
+
+              {/* Background Music */}
+              <div className="sm:col-span-2 pt-3 border-t border-slate-200 dark:border-[#1F2A44] flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1.5 min-w-0">
+                  <Music className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
+                  <span className="truncate">Music: {settings.bgMusicName || 'None'}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <label className="text-xs text-slate-500 tabular-nums">
+                    Vol {Math.round((settings.bgMusicVolume ?? 0.25) * 100)}%
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={settings.bgMusicVolume ?? 0.25}
+                      onChange={(e) => updateSettings({ bgMusicVolume: Number(e.target.value) })}
+                      className="ml-2 w-20 accent-violet-600 align-middle"
+                    />
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1F2A44] cursor-pointer hover:border-cyan-500/50">
+                    <Upload className="w-3.5 h-3.5" />
+                    Upload Music
+                    <input
+                      type="file"
+                      accept="audio/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleUploadAudioFile(f, { kind: 'music' });
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Scene Timeline & Full Management */}
+          <div className="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
+                Scenes & Frames ({includedScenes.length}/{scenes.length} included)
+              </h2>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <label className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-200 hover:border-cyan-500/60 cursor-pointer whitespace-nowrap">
+                  <Images className="w-3 h-3 text-cyan-500" />
+                  <span>Add Images</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => {
+                      void handleAddImageFrames(e.target.files);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={addBlankScene}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 whitespace-nowrap"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add Scene</span>
+                </button>
+              </div>
+            </div>
+
+            {scenes.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pb-2 border-b border-slate-200 dark:border-[#1F2A44]">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setAllIncluded(true)}
+                    className="text-cyan-600 dark:text-cyan-400 hover:underline font-medium"
+                  >
+                    Select All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAllIncluded(false)}
+                    className="text-slate-500 hover:underline font-medium"
+                  >
+                    Deselect All
+                  </button>
+                  <span className="text-slate-400">Drag handle to reorder</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {preShuffleOrder && (
+                    <button
+                      type="button"
+                      onClick={handleUndoShuffle}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                    >
+                      <Undo2 className="w-3 h-3" />
+                      Undo
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={scenes.length < 2}
+                    onClick={handleShuffleScenes}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 dark:border-[#1F2A44] text-slate-700 dark:text-slate-200 hover:border-violet-500/60 disabled:opacity-40"
+                  >
+                    <Shuffle className="w-3 h-3" />
+                    Shuffle
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {scenes.length === 0 ? (
+              <div className="py-10 text-center space-y-3">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  No frames yet. Add a blank scene or upload multiple images to build your video timeline.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3 max-h-[680px] overflow-y-auto pr-1">
+                {scenes.map((sc, idx) => {
+                  const included = isSceneIncluded(sc);
+                  const entry = entryBySceneId.get(sc.id);
+                  const imgUrl = sc.mediaAssetId ? imageMap.get(sc.mediaAssetId) : undefined;
+                  const includedPos = included ? includedScenes.findIndex((s) => s.id === sc.id) : -1;
+                  const isActivePreview = included && includedPos === safePreviewIdx;
+                  const isDropTarget = dragOverSceneId === sc.id && dragSceneId !== sc.id;
+                  const isExpanded = expandedEditId === sc.id;
+                  const hasClip = Boolean(sc.audioAssetId && audioAssets.some((a) => a.id === sc.audioAssetId));
+
+                  return (
+                    <div
+                      key={sc.id}
+                      draggable
+                      onDragStart={(e) => {
+                        setDragSceneId(sc.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', sc.id);
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverSceneId !== sc.id) setDragOverSceneId(sc.id);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverSceneId === sc.id) setDragOverSceneId(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const fromId = dragSceneId || e.dataTransfer.getData('text/plain');
+                        reorderByDrop(fromId, sc.id);
+                        setDragSceneId(null);
+                        setDragOverSceneId(null);
+                      }}
+                      onDragEnd={() => {
+                        setDragSceneId(null);
+                        setDragOverSceneId(null);
+                      }}
+                      onClick={() => {
+                        if (included && includedPos >= 0) {
+                          stopLivePreview();
+                          setPreviewIdx(includedPos);
+                        }
+                      }}
+                      className={`p-3 rounded-xl border space-y-2.5 transition-all cursor-pointer ${
+                        isDropTarget
+                          ? 'border-cyan-500 ring-2 ring-cyan-500/30 bg-cyan-500/5'
+                          : isActivePreview
+                            ? 'border-violet-500 bg-violet-500/5'
+                            : 'border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14]'
+                      } ${included ? '' : 'opacity-60'}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <span
+                            title="Drag to reorder"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-grab active:cursor-grabbing shrink-0"
+                          >
+                            <GripVertical className="w-4 h-4" />
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={included}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => updateScene(sc.id, { includeInVideo: e.target.checked })}
+                            aria-label={`Include ${sc.title} in video`}
+                            title="Include this frame in final video"
+                            className="accent-violet-600 shrink-0"
+                          />
+                          <div className="w-12 h-8 rounded bg-slate-900 overflow-hidden shrink-0 flex items-center justify-center border border-slate-200 dark:border-[#1F2A44]">
+                            {imgUrl ? (
+                              <img src={imgUrl} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                              {String(sc.sceneNumber).padStart(2, '0')}. {sc.title || 'Untitled Scene'}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                              {included && entry
+                                ? `${entry.startSec.toFixed(1)}s – ${entry.endSec.toFixed(1)}s · `
+                                : 'Excluded · '}
+                              {hasClip ? 'Audio attached' : 'No audio'}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedEditId(isExpanded ? null : sc.id)}
+                            title={isExpanded ? 'Close editor' : 'Edit title, narration & dialogue'}
+                            aria-label={`Edit ${sc.title}`}
+                            className={`p-1 rounded ${
+                              isExpanded
+                                ? 'text-violet-600 bg-violet-500/15'
+                                : 'text-slate-500 hover:text-violet-500'
+                            }`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveScene(idx, -1)}
+                            disabled={idx === 0}
+                            aria-label="Move frame up"
+                            className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-white disabled:opacity-30"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveScene(idx, 1)}
+                            disabled={idx === scenes.length - 1}
+                            aria-label="Move frame down"
+                            className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-white disabled:opacity-30"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteScene(sc)}
+                            aria-label={`Delete ${sc.title}`}
+                            className="p-1 text-slate-500 hover:text-rose-500"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Inline Edit Panel */}
+                      {isExpanded && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="p-2.5 rounded-lg border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] space-y-2"
+                        >
+                          <div>
+                            <label className="block text-[10px] font-medium text-slate-500 mb-0.5">Frame Title</label>
+                            <input
+                              value={sc.title}
+                              onChange={(e) => updateScene(sc.id, { title: e.target.value })}
+                              className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-medium text-slate-500 mb-0.5">
+                              Narration / Caption Text
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={sc.narration}
+                              onChange={(e) => updateScene(sc.id, { narration: e.target.value })}
+                              placeholder="Caption displayed on screen for this frame..."
+                              className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-medium text-slate-500 mb-0.5">Dialogue</label>
+                            <input
+                              value={sc.dialogue}
+                              onChange={(e) => updateScene(sc.id, { dialogue: e.target.value })}
+                              className="w-full px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#1F2A44] bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-white"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Duration & Frame Image Controls */}
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-slate-500">
+                            {settings.autoFitDurations !== false ? 'Min s:' : 'Sec:'}
+                          </span>
+                          <input
+                            type="number"
+                            min={2}
+                            max={180}
+                            step={0.5}
+                            value={sanitizeDurationSec(sc.durationSec, 6)}
+                            onChange={(e) => updateScene(sc.id, { durationSec: sanitizeDurationSec(e.target.value, 6) })}
+                            className="w-16 px-2 py-1 rounded border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] tabular-nums"
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <label className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] cursor-pointer hover:border-cyan-500/50">
+                            <Upload className="w-3 h-3" />
+                            <span>{sc.mediaAssetId ? 'Replace Image' : 'Add Image'}</span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) void handleUploadSceneFrame(sc.id, f);
+                                e.target.value = '';
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                          {sc.mediaAssetId && (
+                            <button
+                              type="button"
+                              onClick={() => updateScene(sc.id, { mediaAssetId: undefined })}
+                              title="Remove image"
+                              aria-label="Remove frame image"
+                              className="p-1.5 rounded border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-500 hover:text-rose-500"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Scene Audio Selector with Free Audio Library Import */}
+                      <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-2">
+                        <select
+                          value={sc.audioAssetId || ''}
+                          onChange={(e) =>
+                            void handleSelectAudioOption(e.target.value, { kind: 'scene', sceneId: sc.id })
+                          }
+                          className="flex-1 min-w-0 px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] text-slate-900 dark:text-white"
+                        >
+                          <option value="">No scene narration attached</option>
+                          {audioAssets.length > 0 && (
+                            <optgroup label="Project Audio">
+                              {audioAssets.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          {libraryAudioAssets.length > 0 && (
+                            <optgroup label="Free Audio Library (One-Click Import)">
+                              {libraryAudioAssets.map((a) => (
+                                <option key={a.id} value={`${LIB_PREFIX}${a.id}`}>
+                                  Import: {a.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </select>
+                        <label
+                          title="Upload narration audio for this frame"
+                          className="inline-flex items-center px-2 py-1 text-xs rounded border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] cursor-pointer shrink-0 hover:border-violet-500/50"
+                        >
+                          <Upload className="w-3 h-3" />
+                          <input
+                            type="file"
+                            accept="audio/*"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) void handleUploadAudioFile(f, { kind: 'scene', sceneId: sc.id });
+                              e.target.value = '';
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </StudioLayout>
+  );
+}

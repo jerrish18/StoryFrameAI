@@ -1,0 +1,174 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly non-sensitive user preferences and creative workspace profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "defaultLanguage": { "type": "string", "maxLength": 32 },
+        "defaultAudience": { "type": "string", "maxLength": 48 },
+        "role": { "type": "string", "enum": ["user"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "theme", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII record for user email and ad-free preference.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "adFreeOptOut": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "adFreeOptOut", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Creative project storing story structure, storyboard metadata, comic layout, and studio settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["story", "document", "storyboard", "comic", "image", "audio", "video"] },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "sourceText": { "type": "string", "maxLength": 40000 },
+        "sourceFidelity": { "type": "string", "enum": ["faithful", "creative"] },
+        "style": { "type": "string", "maxLength": 64 },
+        "tone": { "type": "string", "maxLength": 64 },
+        "audience": { "type": "string", "maxLength": 64 },
+        "language": { "type": "string", "maxLength": 32 },
+        "narrationStyle": { "type": "string", "maxLength": 64 },
+        "storyBody": { "type": "string", "maxLength": 60000 },
+        "beginning": { "type": "string", "maxLength": 8000 },
+        "mainEvents": { "type": "string", "maxLength": 16000 },
+        "climax": { "type": "string", "maxLength": 8000 },
+        "ending": { "type": "string", "maxLength": 8000 },
+        "characters": { "type": "array", "description": "Up to 20 character descriptions." },
+        "scenes": { "type": "array", "description": "Up to 40 structured scenes referencing IndexedDB media IDs." },
+        "comicPages": { "type": "array", "description": "Up to 12 comic pages with panels and dialogue." },
+        "videoSettings": { "type": "object" },
+        "providerMeta": { "type": "object" },
+        "wordCount": { "type": "integer" },
+        "sceneCount": { "type": "integer" },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "type", "summary", "wordCount", "sceneCount", "version", "createdAt", "updatedAt"]
+    },
+    "ProjectVersion": {
+      "title": "ProjectVersion",
+      "description": "Immutable project version snapshot for restoring previous drafts.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "versionNumber": { "type": "integer" },
+        "title": { "type": "string", "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "storyBody": { "type": "string", "maxLength": 60000 },
+        "scenes": { "type": "array" },
+        "note": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "ownerId", "versionNumber", "title", "createdAt"]
+    },
+    "FeedbackEntry": {
+      "title": "FeedbackEntry",
+      "description": "Authenticated user feedback, bug reports, or licensing requests.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["bug", "feature", "general", "licensing"] },
+        "subject": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "category", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "ModerationReport": {
+      "title": "ModerationReport",
+      "description": "Content safety or moderation report queued for administrator review.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["prompt", "output", "template", "other"] },
+        "reason": { "type": "string", "maxLength": 500 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["pending", "reviewed", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetType", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "AdminConfig": {
+      "title": "AdminConfig",
+      "description": "Platform feature flags, announcements, and advertising slot configuration.",
+      "type": "object",
+      "properties": {
+        "announcement": { "type": "string", "maxLength": 400 },
+        "announcementEnabled": { "type": "boolean" },
+        "adsEnabled": { "type": "boolean" },
+        "sponsorMessage": { "type": "string", "maxLength": 240 },
+        "sponsorUrl": { "type": "string", "maxLength": 300 },
+        "featureFlags": { "type": "object" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["announcementEnabled", "adsEnabled", "updatedBy", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator allowlist documents.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 254 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User workspace preferences and display metadata."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII storage for user email and ad-free preference."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "User-owned creative projects across Story, Document, Storyboard, Comic, Image, Audio, and Video workflows."
+    },
+    "/projects/{projectId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/ProjectVersion" },
+      "description": "Version snapshots nested under each project."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackEntry" },
+      "description": "User feedback and licensing inquiries."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ModerationReport" },
+      "description": "Moderation reports submitted by users and reviewed by admins."
+    },
+    "/adminConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AdminConfig" },
+      "description": "Global non-sensitive platform configuration, announcements, and ad toggles."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator registry for RBAC."
+    }
+  }
+}

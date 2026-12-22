@@ -1,0 +1,1295 @@
+import { GoogleGenAI } from '@google/genai';
+import { findModel, findProvider, type ProviderId } from './modelRegistry.ts';
+import { getVaultCredentials, redactApiSecrets } from './keyVault.ts';
+import {
+  estimateCloudflareNeurons,
+  recordProviderUsage,
+  type QuotaSnapshot,
+} from './usageTracker.ts';
+
+// Shared default Gemini clients (Interactions API v1/v1beta)
+const defaultGeminiAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+});
+
+const defaultAudioAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  apiVersion: 'v1beta',
+  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+});
+
+// Strict allowlisted HTTPS chat-completion endpoints for OpenAI-compatible providers
+const OPENAI_COMPAT_ENDPOINTS: Partial<Record<ProviderId, string>> = {
+  groq: 'https://api.groq.com/openai/v1/chat/completions',
+  openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+  nvidia: 'https://integrate.api.nvidia.com/v1/chat/completions',
+  mistral: 'https://api.mistral.ai/v1/chat/completions',
+  zai: 'https://api.z.ai/api/paas/v4/chat/completions',
+  pollinations: 'https://gen.pollinations.ai/v1/chat/completions',
+  github: 'https://models.github.ai/inference/chat/completions',
+  huggingface: 'https://router.huggingface.co/v1/chat/completions',
+};
+
+function getGeminiClientForUser(
+  uid: string,
+  allowPlatformDefault: boolean,
+  v1beta = false,
+): {
+  client: GoogleGenAI;
+  usedByok: boolean;
+} {
+  const creds = getVaultCredentials(uid, 'gemini');
+  if (creds && creds.verified) {
+    return {
+      client: new GoogleGenAI({
+        apiKey: creds.apiKey,
+        ...(v1beta ? { apiVersion: 'v1beta' } : {}),
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      }),
+      usedByok: true,
+    };
+  }
+  if (!allowPlatformDefault) {
+    throw new Error(
+      'This model requires your own verified Google AI Studio API key in the API Key Vault.',
+    );
+  }
+  if (!process.env.GEMINI_API_KEY) {
+    throw new Error('Server Gemini key is not configured. Add your own Google AI Studio key in API Key Vault.');
+  }
+  return { client: v1beta ? defaultAudioAi : defaultGeminiAi, usedByok: false };
+}
+
+function safeParseJsonObject<T>(raw: string, providerLabel: string): T {
+  let clean = raw.trim();
+  if (clean.startsWith('```')) {
+    clean = clean.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  }
+  try {
+    return JSON.parse(clean) as T;
+  } catch {
+    const start = clean.indexOf('{');
+    const end = clean.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(clean.slice(start, end + 1)) as T;
+      } catch {
+        // Fall through
+      }
+    }
+    throw new Error(`${providerLabel} returned text that could not be parsed as valid JSON. Try another model or retry.`);
+  }
+}
+
+function estimateTokens(text: string): number {
+  return Math.max(1, Math.ceil(text.length / 4));
+}
+
+function formatUpstreamError(provider: ProviderId, status: number, errBody: string, headers: Headers): string {
+  const label = findProvider(provider)?.name || provider;
+  const safeBody = redactApiSecrets(errBody).replace(/\s+/g, ' ').slice(0, 220);
+  if (status === 429) {
+    const retry = headers.get('retry-after');
+    return `${label} rate limit reached (HTTP 429)${retry ? ` — retry after ${retry}s` : ''}. Try another free provider or wait briefly.`;
+  }
+  if (status === 401 || status === 403) {
+    return `${label} rejected your API key (HTTP ${status}). Verify your key in API Key Vault.`;
+  }
+  return `${label} error (${status}): ${safeBody || 'Upstream request failed'}`;
+}
+
+async function callOpenAICompatibleChat(
+  uid: string,
+  provider: ProviderId,
+  model: string,
+  messages: Array<{ role: 'system' | 'user'; content: string }>,
+  opts: { maxTokens?: number; jsonMode?: boolean } = {},
+): Promise<{ content: string; usedByok: boolean; quota: QuotaSnapshot }> {
+  const endpoint = OPENAI_COMPAT_ENDPOINTS[provider];
+  if (!endpoint) {
+    throw new Error(`Provider "${provider}" does not support OpenAI-compatible chat.`);
+  }
+  const meta = findProvider(provider)!;
+  const creds = getVaultCredentials(uid, provider);
+  const allowAnon = Boolean(meta.optionalKey);
+  if (!allowAnon && (!creds || !creds.verified)) {
+    throw new Error(`Connect and verify your ${meta.name} API key in API Key Vault (or click Connect Key) to use this model.`);
+  }
+  const usedByok = Boolean(creds && creds.verified);
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (usedByok && creds) {
+    headers.Authorization = `Bearer ${creds.apiKey}`;
+  }
+  if (provider === 'openrouter') {
+    headers['X-Title'] = 'StoryFrame AI';
+    if (process.env.APP_URL) {
+      headers['HTTP-Referer'] = process.env.APP_URL;
+    }
+  }
+
+  const body: Record<string, unknown> = {
+    model,
+    messages,
+    max_tokens: opts.maxTokens ?? 3200,
+  };
+  if (opts.jsonMode && provider !== 'huggingface' && provider !== 'pollinations') {
+    body.response_format = { type: 'json_object' };
+  }
+
+  let resp = await fetch(endpoint, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(90_000),
+  });
+
+  // Fallback once without response_format if a specific free model rejects json_object mode
+  if (!resp.ok && resp.status === 400 && body.response_format) {
+    delete body.response_format;
+    resp = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(90_000),
+    });
+  }
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    let errCode: string | undefined;
+    if (provider === 'zai') {
+      const codeMatch = errText.match(/"code"\s*:\s*"?(1302|1308)"?/);
+      errCode = codeMatch?.[1];
+    }
+    recordProviderUsage(uid, provider, model, {
+      headers: resp.headers,
+      status: resp.status,
+      errorCode: errCode,
+    });
+    throw new Error(formatUpstreamError(provider, resp.status, errText, resp.headers));
+  }
+
+  const data = (await resp.json()) as {
+    choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
+    usage?: { total_tokens?: number; prompt_tokens?: number; completion_tokens?: number };
+    error?: { code?: string | number; message?: string };
+  };
+
+  if (data.error?.message) {
+    const errCode = data.error.code !== undefined ? String(data.error.code) : undefined;
+    recordProviderUsage(uid, provider, model, { headers: resp.headers, status: 429, errorCode: errCode });
+    throw new Error(`${meta.name}: ${redactApiSecrets(data.error.message)}`);
+  }
+
+  const rawContent = data.choices?.[0]?.message?.content;
+  const content = Array.isArray(rawContent)
+    ? rawContent.map((p) => p.text || '').join('').trim()
+    : (rawContent || '').trim();
+
+  if (!content) {
+    throw new Error(`${meta.name} returned an empty response. Try again or pick another model.`);
+  }
+
+  const inputChars = messages.reduce((sum, m) => sum + m.content.length, 0);
+  const tokensUsed =
+    data.usage?.total_tokens ??
+    ((data.usage?.prompt_tokens || estimateTokens('x'.repeat(inputChars))) +
+      (data.usage?.completion_tokens || estimateTokens(content)));
+
+  const quota = recordProviderUsage(uid, provider, model, {
+    headers: resp.headers,
+    status: resp.status,
+    tokensUsed,
+  });
+
+  return { content, usedByok, quota };
+}
+
+async function callCohereChat(
+  uid: string,
+  model: string,
+  system: string,
+  user: string,
+  maxTokens = 3200,
+): Promise<{ content: string; usedByok: boolean; quota: QuotaSnapshot }> {
+  const creds = getVaultCredentials(uid, 'cohere');
+  if (!creds || !creds.verified) {
+    throw new Error('Connect and verify your Cohere API key in API Key Vault to use this model.');
+  }
+  const resp = await fetch('https://api.cohere.com/v2/chat', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${creds.apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+      max_tokens: maxTokens,
+    }),
+    signal: AbortSignal.timeout(90_000),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    recordProviderUsage(uid, 'cohere', model, { headers: resp.headers, status: resp.status });
+    throw new Error(formatUpstreamError('cohere', resp.status, errText, resp.headers));
+  }
+
+  const data = (await resp.json()) as {
+    message?: { content?: Array<{ type?: string; text?: string }> };
+    usage?: { tokens?: { input_tokens?: number; output_tokens?: number } };
+  };
+
+  const content =
+    data.message?.content?.map((c) => c.text || '').join('').trim() || '';
+  if (!content) {
+    throw new Error('Cohere returned an empty response.');
+  }
+  const tokensUsed =
+    (data.usage?.tokens?.input_tokens || estimateTokens(system + user)) +
+    (data.usage?.tokens?.output_tokens || estimateTokens(content));
+
+  const quota = recordProviderUsage(uid, 'cohere', model, {
+    headers: resp.headers,
+    status: resp.status,
+    tokensUsed,
+  });
+
+  return { content, usedByok: true, quota };
+}
+
+async function callCloudflareChat(
+  uid: string,
+  model: string,
+  system: string,
+  user: string,
+  maxTokens = 3000,
+): Promise<{ content: string; usedByok: boolean; quota: QuotaSnapshot }> {
+  const creds = getVaultCredentials(uid, 'cloudflare');
+  if (!creds || !creds.verified || !creds.accountId) {
+    throw new Error('Connect and verify your Cloudflare Account ID & API token in API Key Vault.');
+  }
+  const resp = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(creds.accountId)}/ai/run/${model}`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${creds.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+        max_tokens: maxTokens,
+      }),
+      signal: AbortSignal.timeout(90_000),
+    },
+  );
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    recordProviderUsage(uid, 'cloudflare', model, { headers: resp.headers, status: resp.status });
+    throw new Error(formatUpstreamError('cloudflare', resp.status, errText, resp.headers));
+  }
+  const data = (await resp.json()) as {
+    result?: { response?: string | Record<string, unknown> };
+  };
+  const rawResp = data.result?.response;
+  const content = typeof rawResp === 'string' ? rawResp.trim() : rawResp ? JSON.stringify(rawResp) : '';
+  if (!content) {
+    throw new Error('Cloudflare Workers AI returned an empty response.');
+  }
+  const totalTokens = estimateTokens(system + user + content);
+  const neurons = estimateCloudflareNeurons('text', model, totalTokens);
+  const quota = recordProviderUsage(uid, 'cloudflare', model, {
+    headers: resp.headers,
+    status: resp.status,
+    tokensUsed: totalTokens,
+    estimatedNeurons: neurons,
+  });
+  return { content, usedByok: true, quota };
+}
+
+export async function runImageOcr(
+  uid: string,
+  base64Data: string,
+  mimeType: string,
+): Promise<{ text: string; provider: ProviderId; model: string; quota: QuotaSnapshot }> {
+  const allowedMimes = ['image/png', 'image/jpeg', 'image/webp'];
+  if (!allowedMimes.includes(mimeType)) {
+    throw new Error('Unsupported image format for OCR. Use PNG, JPEG, or WebP.');
+  }
+  const { client } = getGeminiClientForUser(uid, true, false);
+  const interaction = await client.interactions.create({
+    model: 'gemini-helium',
+    input: [
+      { type: 'image', mime_type: mimeType, data: base64Data },
+      {
+        type: 'text',
+        text: 'Extract all readable text from this image accurately, preserving paragraphs and headings. Do not invent or summarize.',
+      },
+    ],
+    store: false,
+  });
+
+  const text = interaction.output_text?.trim() || '';
+  if (!text) {
+    throw new Error('No readable text could be extracted from the uploaded image.');
+  }
+  const quota = recordProviderUsage(uid, 'gemini', 'gemini-helium', {
+    tokensUsed: estimateTokens(text) + 300,
+  });
+  return { text, provider: 'gemini', model: 'gemini-helium', quota };
+}
+
+export interface StoryGenerationParams {
+  idea?: string;
+  sourceText?: string;
+  fidelity?: 'faithful' | 'creative';
+  style: string;
+  length: 'Short' | 'Medium' | 'Long' | 'Custom';
+  customWordCount?: number;
+  audience: string;
+  language: string;
+  tone: string;
+  sceneCount: number;
+  characterCount: number;
+  narrationStyle: string;
+  mainCharacter?: string;
+  setting?: string;
+  desiredEnding?: string;
+  additionalInstructions?: string;
+  provider: ProviderId;
+  model: string;
+}
+
+export interface GeneratedStoryResult {
+  title: string;
+  summary: string;
+  setting: string;
+  characters: Array<{ name: string; role: string; visualDescription: string }>;
+  beginning: string;
+  mainEvents: string;
+  climax: string;
+  ending: string;
+  storyBody: string;
+  narrationScript: string;
+  scenes: Array<{
+    sceneNumber: number;
+    title: string;
+    description: string;
+    characters: string[];
+    location: string;
+    cameraAngle: string;
+    visualComposition: string;
+    dialogue: string;
+    narration: string;
+    imagePrompt: string;
+    durationSec: number;
+  }>;
+  providerMeta: {
+    provider: ProviderId;
+    model: string;
+    usedByok: boolean;
+  };
+  quota: QuotaSnapshot;
+}
+
+const STORY_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    summary: { type: 'string' },
+    setting: { type: 'string' },
+    characters: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          role: { type: 'string' },
+          visualDescription: { type: 'string' },
+        },
+        required: ['name', 'role', 'visualDescription'],
+      },
+    },
+    beginning: { type: 'string' },
+    mainEvents: { type: 'string' },
+    climax: { type: 'string' },
+    ending: { type: 'string' },
+    storyBody: { type: 'string' },
+    narrationScript: { type: 'string' },
+    scenes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          sceneNumber: { type: 'integer' },
+          title: { type: 'string' },
+          description: { type: 'string' },
+          characters: { type: 'array', items: { type: 'string' } },
+          location: { type: 'string' },
+          cameraAngle: { type: 'string' },
+          visualComposition: { type: 'string' },
+          dialogue: { type: 'string' },
+          narration: { type: 'string' },
+          imagePrompt: { type: 'string' },
+          durationSec: { type: 'integer' },
+        },
+        required: [
+          'sceneNumber',
+          'title',
+          'description',
+          'characters',
+          'location',
+          'cameraAngle',
+          'visualComposition',
+          'dialogue',
+          'narration',
+          'imagePrompt',
+          'durationSec',
+        ],
+      },
+    },
+  },
+  required: [
+    'title',
+    'summary',
+    'setting',
+    'characters',
+    'beginning',
+    'mainEvents',
+    'climax',
+    'ending',
+    'storyBody',
+    'narrationScript',
+    'scenes',
+  ],
+};
+
+function buildStoryPrompts(params: StoryGenerationParams): { system: string; user: string } {
+  const targetWords =
+    params.length === 'Short'
+      ? 450
+      : params.length === 'Medium'
+        ? 900
+        : params.length === 'Long'
+          ? 1600
+          : Math.min(3000, Math.max(200, params.customWordCount || 700));
+
+  const fidelityInstruction =
+    params.sourceText && params.fidelity === 'faithful'
+      ? 'CRITICAL: Preserve the exact factual meaning, data, names, and chronology of the source document. Do NOT invent unsupported facts or fictionalize factual claims.'
+      : 'Adapt the concept creatively with vivid storytelling while honoring the prompt intent.';
+
+  const system = [
+    'You are StoryFrame AI, a master story architect and visual director.',
+    `Write in ${params.language}.`,
+    `Style/Genre: ${params.style}. Tone: ${params.tone}. Target audience: ${params.audience}.`,
+    `Narration style: ${params.narrationStyle}.`,
+    `Target story length: approximately ${targetWords} words.`,
+    `Produce exactly ${params.sceneCount} well-paced scenes and up to ${params.characterCount} distinct characters with consistent visual descriptions for illustration prompts.`,
+    fidelityInstruction,
+    'Return ONLY valid JSON strictly matching the schema keys: title, summary, setting, characters ([{name,role,visualDescription}]), beginning, mainEvents, climax, ending, storyBody, narrationScript, scenes ([{sceneNumber,title,description,characters,location,cameraAngle,visualComposition,dialogue,narration,imagePrompt,durationSec}]).',
+  ].join(' ');
+
+  const userParts = [
+    params.idea ? `Story Idea / Prompt:\n${params.idea}` : '',
+    params.mainCharacter ? `Main Character(s): ${params.mainCharacter}` : '',
+    params.setting ? `Setting: ${params.setting}` : '',
+    params.desiredEnding ? `Desired Ending: ${params.desiredEnding}` : '',
+    params.additionalInstructions ? `Additional Instructions: ${params.additionalInstructions}` : '',
+    params.sourceText ? `Source Document Content:\n${params.sourceText.slice(0, 32000)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  return { system, user: userParts };
+}
+
+function normalizeStoryResult(
+  parsed: Partial<Omit<GeneratedStoryResult, 'providerMeta' | 'quota'>>,
+): Omit<GeneratedStoryResult, 'providerMeta' | 'quota'> {
+  return {
+    title: parsed.title || 'Untitled Story',
+    summary: parsed.summary || '',
+    setting: parsed.setting || '',
+    characters: Array.isArray(parsed.characters) ? parsed.characters : [],
+    beginning: parsed.beginning || '',
+    mainEvents: parsed.mainEvents || '',
+    climax: parsed.climax || '',
+    ending: parsed.ending || '',
+    storyBody: parsed.storyBody || [parsed.beginning, parsed.mainEvents, parsed.climax, parsed.ending].filter(Boolean).join('\n\n'),
+    narrationScript: parsed.narrationScript || parsed.storyBody || '',
+    scenes: Array.isArray(parsed.scenes)
+      ? parsed.scenes.map((s, idx) => ({
+          sceneNumber: s.sceneNumber || idx + 1,
+          title: s.title || `Scene ${idx + 1}`,
+          description: s.description || '',
+          characters: Array.isArray(s.characters) ? s.characters : [],
+          location: s.location || '',
+          cameraAngle: s.cameraAngle || 'Medium shot',
+          visualComposition: s.visualComposition || '',
+          dialogue: s.dialogue || '',
+          narration: s.narration || '',
+          imagePrompt: s.imagePrompt || s.description || '',
+          durationSec: Math.max(3, Math.min(30, Number(s.durationSec) || 6)),
+        }))
+      : [],
+  };
+}
+
+export async function generateStory(
+  uid: string,
+  params: StoryGenerationParams,
+): Promise<GeneratedStoryResult> {
+  const modelMeta = findModel(params.model, 'text', params.provider);
+  if (!modelMeta) {
+    throw new Error(`Model "${params.model}" is not supported for provider "${params.provider}".`);
+  }
+
+  const { system, user } = buildStoryPrompts(params);
+
+  if (params.provider === 'gemini') {
+    const { client, usedByok } = getGeminiClientForUser(uid, !modelMeta.requiresUserKey, false);
+    try {
+      const interaction = await client.interactions.create({
+        model: params.model,
+        system_instruction: system,
+        input: user,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: STORY_JSON_SCHEMA,
+        },
+      });
+      const raw = interaction.output_text?.trim();
+      if (!raw) {
+        throw new Error('Google AI Studio returned an empty response. Please try again.');
+      }
+      const parsed = normalizeStoryResult(
+        safeParseJsonObject<Partial<Omit<GeneratedStoryResult, 'providerMeta' | 'quota'>>>(
+          raw,
+          'Google AI Studio',
+        ),
+      );
+      const quota = recordProviderUsage(uid, 'gemini', params.model, {
+        tokensUsed: estimateTokens(system + user + raw),
+      });
+      return {
+        ...parsed,
+        providerMeta: { provider: 'gemini', model: params.model, usedByok },
+        quota,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Story generation failed.';
+      if (msg.includes('429') || msg.toLowerCase().includes('quota')) {
+        recordProviderUsage(uid, 'gemini', params.model, { status: 429 });
+      }
+      throw new Error(redactApiSecrets(msg));
+    }
+  }
+
+  if (params.provider === 'cohere') {
+    const { content, usedByok, quota } = await callCohereChat(uid, params.model, system, user, 3600);
+    const parsed = normalizeStoryResult(safeParseJsonObject(content, 'Cohere'));
+    return {
+      ...parsed,
+      providerMeta: { provider: 'cohere', model: params.model, usedByok },
+      quota,
+    };
+  }
+
+  if (params.provider === 'cloudflare') {
+    const { content, usedByok, quota } = await callCloudflareChat(uid, params.model, system, user, 3200);
+    const parsed = normalizeStoryResult(safeParseJsonObject(content, 'Cloudflare Workers AI'));
+    return {
+      ...parsed,
+      providerMeta: { provider: 'cloudflare', model: params.model, usedByok },
+      quota,
+    };
+  }
+
+  const { content, usedByok, quota } = await callOpenAICompatibleChat(
+    uid,
+    params.provider,
+    params.model,
+    [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    { maxTokens: 3600, jsonMode: true },
+  );
+  const label = findProvider(params.provider)?.name || params.provider;
+  const parsed = normalizeStoryResult(safeParseJsonObject(content, label));
+  return {
+    ...parsed,
+    providerMeta: { provider: params.provider, model: params.model, usedByok },
+    quota,
+  };
+}
+
+export async function refineStorySection(
+  uid: string,
+  params: {
+    action: 'regenerate' | 'expand' | 'shorten' | 'polish';
+    sectionName: string;
+    currentText: string;
+    contextSummary: string;
+    language: string;
+    tone: string;
+    provider?: ProviderId;
+    model?: string;
+  },
+): Promise<{ text: string; provider: ProviderId; model: string; quota: QuotaSnapshot }> {
+  const provider: ProviderId = params.provider || 'gemini';
+  const model = params.model || (provider === 'gemini' ? 'gemini-3.5-flash-lite' : '');
+  const modelMeta = findModel(model, 'text', provider);
+  if (!modelMeta) {
+    throw new Error(`Model "${model}" is not supported for text refinement on "${provider}".`);
+  }
+
+  const instructionMap = {
+    regenerate: 'Rewrite this section fresh with vivid detail while keeping plot consistency.',
+    expand: 'Expand this section with richer sensory details, pacing, and character emotion.',
+    shorten: 'Tighten and condense this section while keeping every essential plot point.',
+    polish: 'Improve prose flow, clarity, and rhythm without altering the plot.',
+  };
+  const system = `You are a professional story editor writing in ${params.language} with a ${params.tone} tone. Return only the revised text without extra commentary.`;
+  const user = `Action: ${instructionMap[params.action]}\nSection: ${params.sectionName}\nStory Context: ${params.contextSummary}\n\nCurrent Text:\n${params.currentText}`;
+
+  if (provider === 'gemini') {
+    const { client } = getGeminiClientForUser(uid, !modelMeta.requiresUserKey, false);
+    const interaction = await client.interactions.create({
+      model,
+      system_instruction: system,
+      input: user,
+      store: false,
+    });
+    const text = interaction.output_text?.trim();
+    if (!text) {
+      throw new Error('No refined text was returned.');
+    }
+    const quota = recordProviderUsage(uid, 'gemini', model, {
+      tokensUsed: estimateTokens(system + user + text),
+    });
+    return { text, provider: 'gemini', model, quota };
+  }
+
+  if (provider === 'cohere') {
+    const { content, quota } = await callCohereChat(uid, model, system, user, 2200);
+    return { text: content, provider, model, quota };
+  }
+
+  if (provider === 'cloudflare') {
+    const { content, quota } = await callCloudflareChat(uid, model, system, user, 2200);
+    return { text: content, provider, model, quota };
+  }
+
+  const { content, quota } = await callOpenAICompatibleChat(
+    uid,
+    provider,
+    model,
+    [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    { maxTokens: 2200, jsonMode: false },
+  );
+  return { text: content, provider, model, quota };
+}
+
+export async function generateComicScript(
+  uid: string,
+  params: {
+    storyTitle: string;
+    storyBody: string;
+    style: string;
+    pageCount: number;
+    panelsPerPage: number;
+    provider?: ProviderId;
+    model?: string;
+  },
+): Promise<{
+  pages: Array<{
+    pageNumber: number;
+    layout: string;
+    panels: Array<{
+      panelNumber: number;
+      caption: string;
+      dialogue: string;
+      speaker: string;
+      visualPrompt: string;
+    }>;
+  }>;
+  providerMeta: { provider: ProviderId; model: string };
+  quota: QuotaSnapshot;
+}> {
+  const provider: ProviderId = params.provider || 'gemini';
+  const model = params.model || (provider === 'gemini' ? 'gemini-helium' : '');
+  const modelMeta = findModel(model, 'text', provider);
+  if (!modelMeta) {
+    throw new Error(`Model "${model}" is not supported for comic scripting on "${provider}".`);
+  }
+
+  const system = `Convert the story into a ${params.pageCount}-page comic book script with ${params.panelsPerPage} panels per page in ${params.style} style. Avoid any copyrighted character names or living artist names. Return ONLY valid JSON with key "pages": [{pageNumber, layout, panels: [{panelNumber, caption, dialogue, speaker, visualPrompt}]}].`;
+  const user = `Title: ${params.storyTitle}\n\nStory:\n${params.storyBody.slice(0, 18000)}`;
+
+  if (provider === 'gemini') {
+    const { client } = getGeminiClientForUser(uid, !modelMeta.requiresUserKey, false);
+    const interaction = await client.interactions.create({
+      model,
+      system_instruction: system,
+      input: user,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            pages: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  pageNumber: { type: 'integer' },
+                  layout: { type: 'string' },
+                  panels: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        panelNumber: { type: 'integer' },
+                        caption: { type: 'string' },
+                        dialogue: { type: 'string' },
+                        speaker: { type: 'string' },
+                        visualPrompt: { type: 'string' },
+                      },
+                      required: ['panelNumber', 'caption', 'dialogue', 'speaker', 'visualPrompt'],
+                    },
+                  },
+                },
+                required: ['pageNumber', 'layout', 'panels'],
+              },
+            },
+          },
+          required: ['pages'],
+        },
+      },
+    });
+    const raw = interaction.output_text?.trim();
+    if (!raw) throw new Error('Failed to generate comic script.');
+    const parsed = safeParseJsonObject<{ pages: Array<{ pageNumber: number; layout: string; panels: Array<{ panelNumber: number; caption: string; dialogue: string; speaker: string; visualPrompt: string }> }> }>(
+      raw,
+      'Google AI Studio',
+    );
+    const quota = recordProviderUsage(uid, 'gemini', model, {
+      tokensUsed: estimateTokens(system + user + raw),
+    });
+    return { ...parsed, providerMeta: { provider, model }, quota };
+  }
+
+  const label = findProvider(provider)?.name || provider;
+  let content: string;
+  let quota: QuotaSnapshot;
+  if (provider === 'cohere') {
+    const res = await callCohereChat(uid, model, system, user, 3200);
+    content = res.content;
+    quota = res.quota;
+  } else if (provider === 'cloudflare') {
+    const res = await callCloudflareChat(uid, model, system, user, 3200);
+    content = res.content;
+    quota = res.quota;
+  } else {
+    const res = await callOpenAICompatibleChat(
+      uid,
+      provider,
+      model,
+      [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+      { maxTokens: 3200, jsonMode: true },
+    );
+    content = res.content;
+    quota = res.quota;
+  }
+
+  const parsed = safeParseJsonObject<{ pages: Array<{ pageNumber: number; layout: string; panels: Array<{ panelNumber: number; caption: string; dialogue: string; speaker: string; visualPrompt: string }> }> }>(
+    content,
+    label,
+  );
+  return { ...parsed, providerMeta: { provider, model }, quota };
+}
+
+export async function generateStudioImage(
+  uid: string,
+  params: {
+    prompt: string;
+    negativePrompt?: string;
+    style: string;
+    aspectRatio: string;
+    resolution?: string;
+    provider: ProviderId;
+    model: string;
+  },
+): Promise<{ dataUrl: string; provider: ProviderId; model: string; usedByok: boolean; quota: QuotaSnapshot }> {
+  const modelMeta = findModel(params.model, 'image', params.provider);
+  if (!modelMeta) {
+    throw new Error(`Model "${params.model}" is not supported for image generation on "${params.provider}".`);
+  }
+
+  const fullPrompt = [
+    params.prompt.trim(),
+    params.style ? `Art style: ${params.style}.` : '',
+    params.negativePrompt ? `Avoid: ${params.negativePrompt}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  if (params.provider === 'gemini') {
+    const { client } = getGeminiClientForUser(uid, false, false);
+    const responseFormat: Record<string, string> = {
+      type: 'image',
+      aspect_ratio: params.aspectRatio || '1:1',
+    };
+    if (params.model === 'gemini-nano-banana-3' && params.resolution) {
+      responseFormat.image_size = params.resolution;
+    }
+    const interaction = await client.interactions.create({
+      model: params.model,
+      input: fullPrompt,
+      response_format: responseFormat as { type: 'image' },
+      store: false,
+    });
+    const img = interaction.output_image;
+    if (!img?.data) {
+      throw new Error('Google AI Studio did not return an image output.');
+    }
+    const quota = recordProviderUsage(uid, 'gemini', params.model);
+    const mime = img.mime_type || 'image/png';
+    return {
+      dataUrl: `data:${mime};base64,${img.data}`,
+      provider: 'gemini',
+      model: params.model,
+      usedByok: true,
+      quota,
+    };
+  }
+
+  if (params.provider === 'huggingface') {
+    const creds = getVaultCredentials(uid, 'huggingface');
+    if (!creds || !creds.verified) {
+      throw new Error('Save and verify your Hugging Face API token in API Key Vault to generate images.');
+    }
+    const resp = await fetch(`https://router.huggingface.co/hf-inference/models/${params.model}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${creds.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        inputs: fullPrompt,
+        parameters: params.negativePrompt ? { negative_prompt: params.negativePrompt } : undefined,
+      }),
+      signal: AbortSignal.timeout(90_000),
+    });
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      recordProviderUsage(uid, 'huggingface', params.model, { headers: resp.headers, status: resp.status });
+      throw new Error(formatUpstreamError('huggingface', resp.status, errText, resp.headers));
+    }
+    const quota = recordProviderUsage(uid, 'huggingface', params.model, { headers: resp.headers, status: resp.status });
+    const contentType = resp.headers.get('content-type') || 'image/png';
+    const arrBuf = await resp.arrayBuffer();
+    const b64 = Buffer.from(arrBuf).toString('base64');
+    return {
+      dataUrl: `data:${contentType};base64,${b64}`,
+      provider: 'huggingface',
+      model: params.model,
+      usedByok: true,
+      quota,
+    };
+  }
+
+  if (params.provider === 'cloudflare') {
+    const creds = getVaultCredentials(uid, 'cloudflare');
+    if (!creds || !creds.verified || !creds.accountId) {
+      throw new Error('Save and verify your Cloudflare Account ID & token in API Key Vault to generate images.');
+    }
+    const resp = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(creds.accountId)}/ai/run/${params.model}`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${creds.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ prompt: fullPrompt }),
+        signal: AbortSignal.timeout(90_000),
+      },
+    );
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      recordProviderUsage(uid, 'cloudflare', params.model, { headers: resp.headers, status: resp.status });
+      throw new Error(formatUpstreamError('cloudflare', resp.status, errText, resp.headers));
+    }
+    const quota = recordProviderUsage(uid, 'cloudflare', params.model, {
+      headers: resp.headers,
+      status: resp.status,
+      estimatedNeurons: estimateCloudflareNeurons('image', params.model),
+    });
+    const ct = resp.headers.get('content-type') || '';
+    if (ct.includes('application/json')) {
+      const json = (await resp.json()) as { result?: { image?: string } };
+      if (!json.result?.image) {
+        throw new Error('Cloudflare returned no image payload.');
+      }
+      return {
+        dataUrl: `data:image/png;base64,${json.result.image}`,
+        provider: 'cloudflare',
+        model: params.model,
+        usedByok: true,
+        quota,
+      };
+    }
+    const arrBuf = await resp.arrayBuffer();
+    const b64 = Buffer.from(arrBuf).toString('base64');
+    return {
+      dataUrl: `data:image/png;base64,${b64}`,
+      provider: 'cloudflare',
+      model: params.model,
+      usedByok: true,
+      quota,
+    };
+  }
+
+  throw new Error('Unsupported image provider.');
+}
+
+function splitTextIntoSafeChunks(text: string, maxLen = 1100): string[] {
+  const clean = text.trim();
+  if (clean.length <= maxLen) return [clean];
+  const sentences = clean.split(/(?<=[.!?])\s+/);
+  const chunks: string[] = [];
+  let current = '';
+  for (const s of sentences) {
+    if ((current + ' ' + s).trim().length > maxLen) {
+      if (current) chunks.push(current.trim());
+      if (s.length > maxLen) {
+        for (let i = 0; i < s.length; i += maxLen) {
+          chunks.push(s.slice(i, i + maxLen));
+        }
+        current = '';
+      } else {
+        current = s;
+      }
+    } else {
+      current = (current + ' ' + s).trim();
+    }
+  }
+  if (current) chunks.push(current.trim());
+  return chunks;
+}
+
+function createWavHeader(
+  pcmByteLength: number,
+  sampleRate = 24000,
+  numChannels = 1,
+  bitsPerSample = 16,
+): Buffer {
+  const header = Buffer.alloc(44);
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const byteRate = sampleRate * blockAlign;
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcmByteLength, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); // PCM
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcmByteLength, 40);
+  return header;
+}
+
+export function extractWavPcmAndFormat(buf: Buffer): {
+  pcm: Buffer;
+  sampleRate: number;
+  numChannels: number;
+  bitsPerSample: number;
+  isRiffWav: boolean;
+} {
+  if (buf.length >= 44 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE') {
+    let offset = 12;
+    let sampleRate = 24000;
+    let numChannels = 1;
+    let bitsPerSample = 16;
+    while (offset + 8 <= buf.length) {
+      const chunkId = buf.toString('ascii', offset, offset + 4);
+      const chunkSize = buf.readUInt32LE(offset + 4);
+      const dataStart = offset + 8;
+      if (chunkId === 'fmt ' && dataStart + 16 <= buf.length) {
+        numChannels = buf.readUInt16LE(dataStart + 2) || 1;
+        sampleRate = buf.readUInt32LE(dataStart + 4) || 24000;
+        bitsPerSample = buf.readUInt16LE(dataStart + 14) || 16;
+      } else if (chunkId === 'data') {
+        const end = Math.min(buf.length, dataStart + chunkSize);
+        return {
+          pcm: buf.subarray(dataStart, end),
+          sampleRate,
+          numChannels,
+          bitsPerSample,
+          isRiffWav: true,
+        };
+      }
+      offset = dataStart + chunkSize + (chunkSize % 2);
+    }
+    return {
+      pcm: buf.subarray(44),
+      sampleRate,
+      numChannels,
+      bitsPerSample,
+      isRiffWav: true,
+    };
+  }
+  return {
+    pcm: buf,
+    sampleRate: 24000,
+    numChannels: 1,
+    bitsPerSample: 16,
+    isRiffWav: false,
+  };
+}
+
+export function mergeWavBuffers(buffers: Buffer[]): Buffer {
+  if (buffers.length === 0) {
+    throw new Error('No audio buffers returned to merge.');
+  }
+  if (buffers.length === 1) {
+    const info = extractWavPcmAndFormat(buffers[0]);
+    if (info.isRiffWav) return buffers[0];
+    return Buffer.concat([createWavHeader(info.pcm.length, info.sampleRate, info.numChannels, info.bitsPerSample), info.pcm]);
+  }
+  const parsed = buffers.map((b) => extractWavPcmAndFormat(b));
+  const ref = parsed[0];
+  const pcmParts = parsed.map((p) => p.pcm);
+  const totalPcmLen = pcmParts.reduce((acc, part) => acc + part.length, 0);
+  const header = createWavHeader(totalPcmLen, ref.sampleRate, ref.numChannels, ref.bitsPerSample);
+  return Buffer.concat([header, ...pcmParts]);
+}
+
+function buildGeminiStyleDirection(styleDirection?: string, ratePct?: number, pitchPct?: number): string {
+  const parts = [styleDirection?.trim() || 'Clear, expressive storytelling voice'];
+  if (typeof ratePct === 'number' && Math.abs(ratePct) >= 8) {
+    parts.push(ratePct > 0 ? 'Speak slightly faster with brisk pacing.' : 'Speak slowly with deliberate pacing.');
+  }
+  if (typeof pitchPct === 'number' && Math.abs(pitchPct) >= 8) {
+    parts.push(pitchPct > 0 ? 'Use a brighter, slightly higher pitch.' : 'Use a deeper, lower pitch.');
+  }
+  return parts.join(' ');
+}
+
+export async function synthesizeSpeech(
+  uid: string,
+  params: {
+    provider: ProviderId;
+    model: string;
+    language: string;
+    voice: string;
+    styleDirection?: string;
+    ratePct?: number;
+    pitchPct?: number;
+    text: string;
+    multiSpeaker?: boolean;
+    speaker2Name?: string;
+    speaker2Voice?: string;
+    speaker2Text?: string;
+  },
+): Promise<{
+  audioBase64: string;
+  mimeType: string;
+  provider: ProviderId;
+  model: string;
+  usedByok: boolean;
+  quota: QuotaSnapshot;
+}> {
+  const modelMeta = findModel(params.model, 'tts', params.provider);
+  if (!modelMeta) {
+    throw new Error(`Model "${params.model}" is not supported for Text-to-Speech on "${params.provider}".`);
+  }
+
+  const langSupported = modelMeta.supportedLanguages.some((l) => l.code === params.language);
+  if (!langSupported) {
+    throw new Error(`Language "${params.language}" is not supported by ${modelMeta.label}.`);
+  }
+
+  const voiceValid = modelMeta.supportedVoices?.some(
+    (v) => v.id === params.voice && v.languages.includes(params.language),
+  );
+  if (!voiceValid) {
+    throw new Error(`Voice "${params.voice}" is not supported for ${params.language} on ${modelMeta.label}.`);
+  }
+
+  if (params.provider === 'gemini') {
+    const { client, usedByok } = getGeminiClientForUser(uid, true, true);
+    const fullStyle = buildGeminiStyleDirection(params.styleDirection, params.ratePct, params.pitchPct);
+
+    try {
+      if (params.multiSpeaker && params.model === 'gemini-3.8-flash-tts' && params.speaker2Text?.trim()) {
+        const interaction = await client.interactions.create({
+          model: 'gemini-3.8-flash-tts',
+          input: [
+            {
+              type: 'text',
+              text: params.text.slice(0, 2000),
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  speaker: 'Narrator',
+                  style: fullStyle,
+                },
+              ],
+            },
+            {
+              type: 'text',
+              text: params.speaker2Text.slice(0, 2000),
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  speaker: params.speaker2Name || 'CoHost',
+                  style: 'Engaging conversational tone',
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: {
+              speakers: [
+                { speaker: 'Narrator', voice: params.voice },
+                { speaker: params.speaker2Name || 'CoHost', voice: params.speaker2Voice || 'Puck' },
+              ],
+            },
+          },
+          store: false,
+        });
+        const audio = interaction.output_audio;
+        if (!audio?.data) throw new Error('Gemini TTS returned no audio output.');
+        const merged = mergeWavBuffers([Buffer.from(audio.data, 'base64')]);
+        const quota = recordProviderUsage(uid, 'gemini', params.model, {
+          tokensUsed: estimateTokens(params.text + (params.speaker2Text || '')),
+        });
+        return {
+          audioBase64: merged.toString('base64'),
+          mimeType: 'audio/wav',
+          provider: 'gemini',
+          model: params.model,
+          usedByok,
+          quota,
+        };
+      }
+
+      const chunks = splitTextIntoSafeChunks(params.text.slice(0, 6000), 1100);
+      const wavBuffers: Buffer[] = [];
+      for (const chunk of chunks) {
+        const interaction = await client.interactions.create({
+          model: params.model,
+          input: [
+            {
+              type: 'text',
+              text: chunk,
+              annotations: [
+                {
+                  type: 'speech_metadata',
+                  style: fullStyle,
+                },
+              ],
+            },
+          ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [
+              {
+                language: params.language,
+                voice: params.voice,
+              },
+            ],
+          },
+          store: false,
+        });
+        const audio = interaction.output_audio;
+        if (!audio?.data) throw new Error('Gemini TTS returned no audio chunk.');
+        wavBuffers.push(Buffer.from(audio.data, 'base64'));
+      }
+
+      const merged = mergeWavBuffers(wavBuffers);
+      const quota = recordProviderUsage(uid, 'gemini', params.model, {
+        tokensUsed: estimateTokens(params.text),
+      });
+      return {
+        audioBase64: merged.toString('base64'),
+        mimeType: 'audio/wav',
+        provider: 'gemini',
+        model: params.model,
+        usedByok,
+        quota,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gemini TTS failed.';
+      if (msg.includes('429') || msg.toLowerCase().includes('quota')) {
+        recordProviderUsage(uid, 'gemini', params.model, { status: 429 });
+      }
+      throw new Error(redactApiSecrets(msg));
+    }
+  }
+
+  if (params.provider === 'huggingface') {
+    const creds = getVaultCredentials(uid, 'huggingface');
+    if (!creds || !creds.verified) {
+      throw new Error('Save and verify your Hugging Face token in API Key Vault first.');
+    }
+    const resp = await fetch(`https://router.huggingface.co/hf-inference/models/${params.model}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${creds.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ inputs: params.text.slice(0, 1200) }),
+      signal: AbortSignal.timeout(90_000),
+    });
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      recordProviderUsage(uid, 'huggingface', params.model, { headers: resp.headers, status: resp.status });
+      throw new Error(formatUpstreamError('huggingface', resp.status, errText, resp.headers));
+    }
+    const quota = recordProviderUsage(uid, 'huggingface', params.model, { headers: resp.headers, status: resp.status });
+    const arrBuf = await resp.arrayBuffer();
+    const ct = resp.headers.get('content-type') || 'audio/wav';
+    return {
+      audioBase64: Buffer.from(arrBuf).toString('base64'),
+      mimeType: ct,
+      provider: 'huggingface',
+      model: params.model,
+      usedByok: true,
+      quota,
+    };
+  }
+
+  throw new Error('Unsupported TTS provider.');
+}

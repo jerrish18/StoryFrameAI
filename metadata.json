@@ -1,0 +1,6 @@
+{
+  "name": "StoryFrame AI",
+  "description": "Turn documents, ideas, and text into illustrated stories, storyboards, comics, narrated audio, and videos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
