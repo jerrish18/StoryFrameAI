@@ -12,6 +12,11 @@ import {
 } from 'lucide-react';
 import { StudioLayout } from '../../components/StudioLayout';
 import { ModelSelectWithQuota } from '../../components/ModelSelectWithQuota';
+import {
+  ImageCropAdjustModal,
+  validateImageUploadFile,
+  type CroppedImageResult,
+} from '../../components/ImageCropAdjustModal';
 import { useProjects } from '../../context/ProjectContext';
 import { useToast } from '../../context/ToastContext';
 import { makeModelKey, parseModelKey, useProviderData } from '../../hooks/useProviderData';
@@ -80,6 +85,7 @@ export function ComicCreatorPage() {
   );
   const [generatingPanelId, setGeneratingPanelId] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
+  const [pendingPanelUpload, setPendingPanelUpload] = useState<{ panelId: string; file: File } | null>(null);
 
   const imageModels = models.filter((m) => m.task === 'image');
 
@@ -224,35 +230,32 @@ export function ComicCreatorPage() {
     }));
   };
 
-  const handlePanelUpload = async (panelId: string, file: File) => {
-    const allowed = ['image/png', 'image/jpeg', 'image/webp'];
-    if (!allowed.includes(file.type)) {
-      notify('Upload a PNG, JPEG, or WebP image for comic panels.', 'error');
+  const handlePanelUpload = (panelId: string, file: File) => {
+    const err = validateImageUploadFile(file);
+    if (err) {
+      notify(err, 'error');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      notify('Panel image exceeds the 10 MB limit.', 'error');
-      return;
-    }
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('Failed to read image'));
-      reader.readAsDataURL(file);
-    });
+    setPendingPanelUpload({ panelId, file });
+  };
+
+  const handleApplyPanelCrop = async (result: CroppedImageResult) => {
+    if (!pendingPanelUpload) return;
+    const { panelId } = pendingPanelUpload;
     const assetId = `comic_${activeProject.id}_${panelId}`;
     await saveMediaAsset({
       id: assetId,
       projectId: activeProject.id,
       kind: 'image',
-      mimeType: file.type || 'image/png',
-      name: file.name,
-      dataUrl,
+      mimeType: result.mimeType,
+      name: result.name,
+      dataUrl: result.dataUrl,
       createdAt: new Date().toISOString(),
     });
-    setMediaMap((prev) => ({ ...prev, [assetId]: dataUrl }));
+    setMediaMap((prev) => ({ ...prev, [assetId]: result.dataUrl }));
     updatePanel(panelId, { mediaAssetId: assetId });
-    notify('Panel artwork uploaded.', 'success');
+    setPendingPanelUpload(null);
+    notify(`Panel artwork applied (${result.width}×${result.height}px).`, 'success');
   };
 
   const handleGeneratePanelArt = async (panel: ComicPanel) => {
@@ -659,7 +662,8 @@ export function ComicCreatorPage() {
                               accept="image/png,image/jpeg,image/webp"
                               onChange={(e) => {
                                 const f = e.target.files?.[0];
-                                if (f) void handlePanelUpload(panel.id, f);
+                                if (f) handlePanelUpload(panel.id, f);
+                                e.target.value = '';
                               }}
                               className="hidden"
                             />
@@ -710,6 +714,16 @@ export function ComicCreatorPage() {
           </div>
         )}
       </div>
+
+      {pendingPanelUpload && (
+        <ImageCropAdjustModal
+          file={pendingPanelUpload.file}
+          title="Crop & Adjust Comic Panel Image"
+          defaultAspect="16:9"
+          onCancel={() => setPendingPanelUpload(null)}
+          onApply={handleApplyPanelCrop}
+        />
+      )}
     </StudioLayout>
   );
 }

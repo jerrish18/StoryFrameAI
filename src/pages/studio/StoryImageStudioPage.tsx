@@ -12,6 +12,11 @@ import {
 } from 'lucide-react';
 import { StudioLayout } from '../../components/StudioLayout';
 import { ModelSelectWithQuota } from '../../components/ModelSelectWithQuota';
+import {
+  ImageCropAdjustModal,
+  validateImageUploadFile,
+  type CroppedImageResult,
+} from '../../components/ImageCropAdjustModal';
 import { useProjects } from '../../context/ProjectContext';
 import { useToast } from '../../context/ToastContext';
 import { makeModelKey, parseModelKey, useProviderData } from '../../hooks/useProviderData';
@@ -46,6 +51,7 @@ export function StoryImageStudioPage() {
   const [gallery, setGallery] = useState<Array<{ url: string; meta: string }>>([]);
   const [activeImageUrl, setActiveImageUrl] = useState<string | null>(null);
   const [importUrl, setImportUrl] = useState('');
+  const [pendingUploadFile, setPendingUploadFile] = useState<File | null>(null);
 
   // Canvas editing state
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -159,23 +165,25 @@ export function StoryImageStudioPage() {
 
   const handleUploadLocal = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      notify('Upload a PNG, JPEG, or WebP image.', 'error');
+    const err = validateImageUploadFile(file);
+    if (err) {
+      notify(err, 'error');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      notify('Image exceeds the 10 MB limit.', 'error');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = String(reader.result || '');
-      setActiveImageUrl(url);
-      setGallery((prev) => [{ url, meta: `Local upload · ${file.name}` }, ...prev]);
-      resetEdits();
-    };
-    reader.readAsDataURL(file);
+    setPendingUploadFile(file);
+  };
+
+  const handleApplyUploadedImage = (result: CroppedImageResult) => {
+    setActiveImageUrl(result.dataUrl);
+    setGallery((prev) => [
+      { url: result.dataUrl, meta: `Uploaded · ${result.name} (${result.width}×${result.height})` },
+      ...prev,
+    ]);
+    setPendingUploadFile(null);
+    resetEdits();
+    notify(`Image inserted (${result.width}×${result.height}px).`, 'success');
   };
 
   const handleImportUrl = () => {
@@ -511,6 +519,16 @@ export function StoryImageStudioPage() {
           </div>
         </div>
       </div>
+
+      {pendingUploadFile && (
+        <ImageCropAdjustModal
+          file={pendingUploadFile}
+          title="Crop, Resize & Adjust Uploaded Image"
+          defaultAspect="original"
+          onCancel={() => setPendingUploadFile(null)}
+          onApply={handleApplyUploadedImage}
+        />
+      )}
     </StudioLayout>
   );
 }

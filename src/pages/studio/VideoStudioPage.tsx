@@ -27,6 +27,12 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { StudioLayout } from '../../components/StudioLayout';
+import {
+  ImageCropAdjustModal,
+  validateImageUploadFile,
+  type AspectPreset,
+  type CroppedImageResult,
+} from '../../components/ImageCropAdjustModal';
 import { useProjects } from '../../context/ProjectContext';
 import { useToast } from '../../context/ToastContext';
 import { downloadBlob, sanitizeFilename } from '../../lib/exporters';
@@ -55,6 +61,11 @@ import type { SceneItem, VideoSettings } from '../../types/storyframe';
 const MAX_VIDEO_SECONDS = 300;
 const LIB_PREFIX = 'lib::';
 
+interface PendingCropItem {
+  file: File;
+  targetSceneId?: string;
+}
+
 export function VideoStudioPage() {
   const { activeProject, updateActiveProject, createEmptyProject } = useProjects();
   const { confirm, notify } = useToast();
@@ -79,6 +90,8 @@ export function VideoStudioPage() {
   const [dragSceneId, setDragSceneId] = useState<string | null>(null);
   const [dragOverSceneId, setDragOverSceneId] = useState<string | null>(null);
   const [preShuffleOrder, setPreShuffleOrder] = useState<string[] | null>(null);
+  const [cropQueue, setCropQueue] = useState<PendingCropItem[]>([]);
+  const [cropQueueTotal, setCropQueueTotal] = useState(0);
 
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const cancelRenderRef = useRef(false);
@@ -328,58 +341,20 @@ export function VideoStudioPage() {
     notify(`Added Scene ${nextNum}.`, 'success');
   };
 
-  const handleAddImageFrames = async (files: FileList | null) => {
+  const handleAddImageFrames = (files: FileList | null) => {
     if (!files || !files.length) return;
-    const allowed = ['image/png', 'image/jpeg', 'image/webp'];
-    const valid = Array.from(files).filter((f) => allowed.includes(f.type) && f.size <= 10 * 1024 * 1024);
-    if (!valid.length) {
-      notify('Select PNG, JPEG, or WebP images under 10 MB each.', 'error');
-      return;
+    const valid: PendingCropItem[] = [];
+    for (const f of Array.from(files)) {
+      const err = validateImageUploadFile(f);
+      if (err) {
+        notify(`${f.name}: ${err}`, 'error');
+      } else {
+        valid.push({ file: f });
+      }
     }
-
-    const appended: SceneItem[] = [];
-    const baseNum = scenes.length;
-    for (let i = 0; i < valid.length; i++) {
-      const file = valid[i];
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Failed to read image'));
-        reader.readAsDataURL(file);
-      });
-      const sceneId = `sc_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`;
-      const assetId = `img_${activeProject.id}_${sceneId}`;
-      await saveMediaAsset({
-        id: assetId,
-        projectId: activeProject.id,
-        kind: 'image',
-        mimeType: file.type || 'image/png',
-        name: file.name,
-        dataUrl,
-        createdAt: new Date().toISOString(),
-      });
-      const stem = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
-      appended.push({
-        id: sceneId,
-        sceneNumber: baseNum + i + 1,
-        title: stem || `Frame ${baseNum + i + 1}`,
-        description: '',
-        characters: [],
-        location: '',
-        cameraAngle: '',
-        visualComposition: '',
-        dialogue: '',
-        narration: '',
-        imagePrompt: '',
-        mediaAssetId: assetId,
-        durationSec: 5,
-        includeInVideo: true,
-      });
-    }
-
-    await loadAssets(activeProject.id);
-    updateActiveProject((prev) => ({ ...prev, scenes: renumberScenes([...(prev.scenes || []), ...appended]) }), true);
-    notify(`Added ${appended.length} image frame${appended.length === 1 ? '' : 's'} to the timeline.`, 'success');
+    if (!valid.length) return;
+    setCropQueue(valid);
+    setCropQueueTotal(valid.length);
   };
 
   const moveScene = (index: number, dir: -1 | 1) => {
@@ -580,35 +555,84 @@ export function VideoStudioPage() {
     }
   };
 
-  const handleUploadSceneFrame = async (sceneId: string, file: File) => {
-    const allowed = ['image/png', 'image/jpeg', 'image/webp'];
-    if (!allowed.includes(file.type)) {
-      notify('Upload a PNG, JPEG, or WebP image for video frames.', 'error');
+  const handleUploadSceneFrame = (sceneId: string, file: File) => {
+    const err = validateImageUploadFile(file);
+    if (err) {
+      notify(err, 'error');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      notify('Scene frame image exceeds the 10 MB limit.', 'error');
-      return;
+    setCropQueue([{ file, targetSceneId: sceneId }]);
+    setCropQueueTotal(1);
+  };
+
+  const advanceCropQueue = () => {
+    setCropQueue((prev) => {
+      const next = prev.slice(1);
+      if (!next.length) setCropQueueTotal(0);
+      return next;
+    });
+  };
+
+  const handleApplyCroppedImage = async (result: CroppedImageResult) => {
+    const current = cropQueue[0];
+    if (!current) return;
+
+    if (current.targetSceneId) {
+      const sceneId = current.targetSceneId;
+      const assetId = `img_${activeProject.id}_${sceneId}`;
+      await saveMediaAsset({
+        id: assetId,
+        projectId: activeProject.id,
+        kind: 'image',
+        mimeType: result.mimeType,
+        name: result.name,
+        dataUrl: result.dataUrl,
+        createdAt: new Date().toISOString(),
+      });
+      await loadAssets(activeProject.id);
+      updateScene(sceneId, { mediaAssetId: assetId });
+      notify(`Frame image applied (${result.width}×${result.height}px).`, 'success');
+    } else {
+      const sceneId = `sc_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+      const assetId = `img_${activeProject.id}_${sceneId}`;
+      await saveMediaAsset({
+        id: assetId,
+        projectId: activeProject.id,
+        kind: 'image',
+        mimeType: result.mimeType,
+        name: result.name,
+        dataUrl: result.dataUrl,
+        createdAt: new Date().toISOString(),
+      });
+      await loadAssets(activeProject.id);
+      const stem = result.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+      updateActiveProject(
+        (prev) => {
+          const prevScenes = prev.scenes || [];
+          const newScene: SceneItem = {
+            id: sceneId,
+            sceneNumber: prevScenes.length + 1,
+            title: stem || `Frame ${prevScenes.length + 1}`,
+            description: '',
+            characters: [],
+            location: '',
+            cameraAngle: '',
+            visualComposition: '',
+            dialogue: '',
+            narration: '',
+            imagePrompt: '',
+            mediaAssetId: assetId,
+            durationSec: 5,
+            includeInVideo: true,
+          };
+          return { ...prev, scenes: renumberScenes([...prevScenes, newScene]) };
+        },
+        true,
+      );
+      notify(`Frame added (${result.width}×${result.height}px).`, 'success');
     }
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('Failed to read image'));
-      reader.readAsDataURL(file);
-    });
-    const assetId = `img_${activeProject.id}_${sceneId}`;
-    await saveMediaAsset({
-      id: assetId,
-      projectId: activeProject.id,
-      kind: 'image',
-      mimeType: file.type || 'image/png',
-      name: file.name,
-      dataUrl,
-      createdAt: new Date().toISOString(),
-    });
-    await loadAssets(activeProject.id);
-    updateScene(sceneId, { mediaAssetId: assetId });
-    notify('Frame image updated.', 'success');
+
+    advanceCropQueue();
   };
 
   const handleRenderMp4 = async () => {
@@ -1420,6 +1444,25 @@ export function VideoStudioPage() {
           </div>
         </div>
       </div>
+
+      {cropQueue[0] && (
+        <ImageCropAdjustModal
+          file={cropQueue[0].file}
+          title={cropQueue[0].targetSceneId ? 'Crop & Adjust Frame Image' : 'Crop & Adjust New Video Frame'}
+          queueLabel={
+            cropQueueTotal > 1
+              ? `Image ${cropQueueTotal - cropQueue.length + 1} of ${cropQueueTotal}`
+              : undefined
+          }
+          defaultAspect={settings.aspectRatio as AspectPreset}
+          onCancel={() => {
+            setCropQueue([]);
+            setCropQueueTotal(0);
+          }}
+          onSkip={cropQueue.length > 1 ? advanceCropQueue : undefined}
+          onApply={handleApplyCroppedImage}
+        />
+      )}
     </StudioLayout>
   );
 }
