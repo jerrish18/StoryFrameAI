@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  Clapperboard,
   BookOpen,
   Copy,
   Edit3,
@@ -94,10 +95,12 @@ export function DashboardPage() {
   const quickActions = [
     { label: 'Upload Document', to: '/app/document-to-story', icon: FileText, desc: 'PDF, DOCX, TXT, or Image OCR' },
     { label: 'Write a Story', to: '/app/create', icon: Sparkles, desc: 'Generate structured prose & scenes' },
+    { label: 'Edit Story', to: '/app/editor', icon: PenTool, desc: 'Polish text and dialogue' },
+    { label: 'Storyboard', to: '/app/storyboard', icon: Clapperboard, desc: 'Arrange scenes and timing' },
     { label: 'Create Comic', to: '/app/comic', icon: BookOpen, desc: 'Multi-panel comic book pages' },
     { label: 'Generate Images', to: '/app/images', icon: ImageIcon, desc: 'AI art & built-in canvas editor' },
-    { label: 'Create Audio', to: '/app/audio', icon: Volume2, desc: 'Model-verified WAV narration' },
-    { label: 'Create Video', to: '/app/video', icon: Film, desc: 'Slideshow video with captions & mix' },
+    { label: 'Create Audio', to: '/app/audio', icon: Volume2, desc: 'Turn text into narration' },
+    { label: 'Create Video', to: '/app/video', icon: Film, desc: 'Mix scenes, captions and sound' },
   ];
 
   const totalWords = projects.reduce((acc, p) => acc + (p.wordCount || 0), 0);
@@ -111,19 +114,38 @@ export function DashboardPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
-              Welcome back, {profile?.displayName || user?.email?.split('@')[0] || 'Creator'}
+              Welcome back, {user?.displayName || profile?.displayName || user?.email?.split('@')[0] || 'Creator'}
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              Your creative projects sync automatically. Pick a quick tool or resume a draft below.
+              {user?.emailVerified ? 'Open a studio or continue a project below.' : 'Drafts stay on this device. Verify your email to create cloud projects.'}
             </p>
           </div>
-          <Link
-            to="/app/create"
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-500 whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create New Story</span>
-          </Link>
+
+        </div>
+
+        {/* Quick Actions */}
+        <div>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-white mb-3">
+            What would you like to create?
+          </h2>
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+            {quickActions.map((qa) => {
+              const Icon = qa.icon;
+              return (
+                <Link
+                  key={qa.to}
+                  to={qa.to}
+                  className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4 hover:border-violet-500 focus-visible:ring-2 focus-visible:ring-violet-500 transition-colors flex flex-col items-start gap-3 min-w-0"
+                >
+                  <Icon className="w-10 h-10 rounded-xl bg-violet-100 dark:bg-violet-950 p-2 text-violet-700 dark:text-cyan-400 shrink-0" />
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white">{qa.label}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{qa.desc}</div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
         </div>
 
         {/* Summary Strip */}
@@ -151,31 +173,6 @@ export function DashboardPage() {
             <div className="mt-1 text-2xl font-bold font-mono-num text-slate-900 dark:text-white">
               {verifiedByokCount} / {providers.length || 11}
             </div>
-          </div>
-        </div>
-
-        {/* Quick Actions */}
-        <div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-white mb-3">
-            Quick Studio Actions
-          </h2>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {quickActions.map((qa) => {
-              const Icon = qa.icon;
-              return (
-                <Link
-                  key={qa.to}
-                  to={qa.to}
-                  className="rounded-xl border border-slate-200 dark:border-[#1F2A44] bg-white dark:bg-[#0F1629] p-4 hover:border-violet-500/60 transition-colors flex items-start gap-3.5"
-                >
-                  <Icon className="w-5 h-5 text-violet-600 dark:text-cyan-400 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-white">{qa.label}</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{qa.desc}</div>
-                  </div>
-                </Link>
-              );
-            })}
           </div>
         </div>
 

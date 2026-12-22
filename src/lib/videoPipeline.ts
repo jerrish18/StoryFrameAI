@@ -680,7 +680,7 @@ export async function renderProjectMp4(params: {
     '-crf', '24',
     '-r', '24',
     '-pix_fmt', 'yuv420p',
-    '-vf', `scale=${w}:${h}`,
+    '-vf', `fps=24,scale=${w}:${h}`,
   );
   if (masterWavBytes) {
     args.push('-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2', '-map', '0:v:0', '-map', '1:a:0');

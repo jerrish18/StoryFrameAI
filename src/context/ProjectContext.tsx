@@ -9,14 +9,14 @@ import {
   saveProjectVersionSnapshot,
   updateProjectDoc,
 } from '../lib/projectService';
-import { deleteLocalDraft, listLocalDrafts, saveLocalDraft } from '../lib/mediaDb';
+import { deleteLocalDraft, markSynced, listLocalDrafts, saveLocalDraft } from '../lib/mediaDb';
 import type { ProjectType, StoryProject } from '../types/storyframe';
 
 interface ProjectContextValue {
   projects: StoryProject[];
   activeProject: StoryProject | null;
   loadingProjects: boolean;
-  savingState: 'idle' | 'saving' | 'saved' | 'error';
+  savingState: 'idle' | 'saving' | 'local' | 'saved' | 'error';
   setActiveProject: (project: StoryProject | null) => void;
   updateActiveProject: (updater: (prev: StoryProject) => StoryProject, immediate?: boolean) => void;
   createAndSelectProject: (draft: Omit<StoryProject, 'id' | 'ownerId' | 'wordCount' | 'sceneCount' | 'version'>) => Promise<StoryProject>;
@@ -36,66 +36,79 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   const [projects, setProjects] = useState<StoryProject[]>([]);
   const [activeProject, setActiveProjectState] = useState<StoryProject | null>(null);
   const [loadingProjects, setLoadingProjects] = useState(false);
-  const [savingState, setSavingState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [savingState, setSavingState] = useState<'idle' | 'saving' | 'local' | 'saved' | 'error'>('idle');
   const saveTimerRef = useRef<number | null>(null);
   const pendingRef = useRef<StoryProject | null>(null);
 
+  const refreshId = useRef(0);
   const refreshProjects = useCallback(async () => {
     if (!authReady || !user) {
       setProjects([]);
       setActiveProjectState(null);
       return;
     }
+    const run = ++refreshId.current;
     setLoadingProjects(true);
+    const publish = (items: StoryProject[]) => {
+      if (run !== refreshId.current) return;
+      setProjects(items);
+      setActiveProjectState(curr => items.find(p => p.id === curr?.id) || items[0] || null);
+    };
+    const drafts = await listLocalDrafts<StoryProject>().catch(() => {
+      notify('Local drafts unavailable in this browser.', 'error');
+      return [];
+    });
+    if (run !== refreshId.current) return;
+    const own = drafts.filter(d => d.data?.ownerId === user.uid);
+    publish(own.map(d => d.data));
     try {
-      const localDrafts = await listLocalDrafts<StoryProject>();
-      const localOnly = localDrafts
-        .map((d) => d.data)
-        .filter((p) => p && p.ownerId === user.uid);
-
-      let cloudProjects: StoryProject[] = [];
       if (user.emailVerified) {
-        cloudProjects = await listUserProjects(user.uid);
+        const remote = await listUserProjects(user.uid);
+        const merged = new Map(remote.map(p => [p.id, p]));
+        for (const {data, pending} of own) {
+          const cloud = merged.get(data.id);
+          if (!cloud || pending || data.version > cloud.version) merged.set(data.id, data);
+        }
+        publish([...merged.values()]);
       }
-
-      const mergedMap = new Map<string, StoryProject>();
-      for (const p of localOnly) mergedMap.set(p.id, p);
-      for (const p of cloudProjects) mergedMap.set(p.id, p);
-      const merged = Array.from(mergedMap.values());
-      setProjects(merged);
-
-      setActiveProjectState((curr) => {
-        if (curr && mergedMap.has(curr.id)) return mergedMap.get(curr.id) || curr;
-        return merged[0] || null;
-      });
-    } catch (err) {
-      console.error(err);
-      notify('Could not load cloud projects. Showing local drafts.', 'error');
+    } catch {
+      if (run === refreshId.current) notify('Cloud unavailable. Showing local drafts.', 'error');
     } finally {
-      setLoadingProjects(false);
+      if (run === refreshId.current) setLoadingProjects(false);
     }
   }, [authReady, user, notify]);
 
   useEffect(() => {
     void refreshProjects();
+    return () => { refreshId.current++; };
   }, [refreshProjects]);
 
   const persistProject = useCallback(
     async (proj: StoryProject) => {
-      if (!user) return;
+      if (!user || user.uid !== proj.ownerId) return false;
       setSavingState('saving');
       try {
-        await saveLocalDraft(proj.id, proj);
-        if (user.emailVerified && !proj.id.startsWith('local_')) {
-          await updateProjectDoc(proj);
+        const sync = user.emailVerified && !proj.id.startsWith('local_');
+        const revision = await saveLocalDraft(proj.id, proj, sync);
+        if (sync) {
+          try {
+            await updateProjectDoc(proj);
+            await markSynced(proj.id, revision);
+          } catch {
+            setSavingState('local');
+            notify('Saved on this device. Retry cloud sync with Save.', 'error');
+            return false;
+          }
         }
-        setSavingState('saved');
-      } catch (err) {
-        console.error(err);
+        setSavingState(sync ? 'saved' : 'local');
+        return true;
+      } catch {
         setSavingState('error');
+        notify('Save failed. Keep this page open and retry.', 'error');
+        return false;
       }
     },
-    [user],
+    [user, notify],
   );
 
   const setActiveProject = (project: StoryProject | null) => {
@@ -109,6 +122,8 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   ) => {
     setActiveProjectState((prev) => {
       if (!prev) return prev;
+      refreshId.current++;
+      setLoadingProjects(false);
       const updated = updater(prev);
       const normalized: StoryProject = {
         ...updated,
@@ -116,18 +131,22 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
         sceneCount: (updated.scenes || []).length,
       };
       setProjects((list) => list.map((p) => (p.id === normalized.id ? normalized : p)));
+      const previous = pendingRef.current;
+      if (previous && previous.id !== normalized.id) void persistProject(previous);
       pendingRef.current = normalized;
 
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current);
       }
       if (immediate) {
+        pendingRef.current = null;
         void persistProject(normalized);
       } else {
         setSavingState('saving');
         saveTimerRef.current = window.setTimeout(() => {
           if (pendingRef.current) {
             void persistProject(pendingRef.current);
+            pendingRef.current = null;
           }
         }, 1500);
       }
@@ -159,7 +178,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     await saveLocalDraft(created.id, created);
     setProjects((prev) => [created, ...prev]);
     setActiveProjectState(created);
-    setSavingState('saved');
+    setSavingState(user.emailVerified ? 'saved' : 'local');
     return created;
   };
 
@@ -187,18 +206,22 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const clearPending = (id: string) => {
+    if (pendingRef.current?.id !== id) return;
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    pendingRef.current = null;
+  };
+
   const saveNow = async (note?: string) => {
     if (!activeProject || !user) return;
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-    }
+    clearPending(activeProject.id);
     const nextVersion: StoryProject = {
       ...activeProject,
       version: (activeProject.version || 1) + (note ? 1 : 0),
     };
     setActiveProjectState(nextVersion);
     setProjects((prev) => prev.map((p) => (p.id === nextVersion.id ? nextVersion : p)));
-    await persistProject(nextVersion);
+    if (!await persistProject(nextVersion)) return;
     if (note && user.emailVerified && !nextVersion.id.startsWith('local_')) {
       await saveProjectVersionSnapshot(nextVersion, note);
     }
@@ -237,18 +260,20 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     if (!clean) return;
     const target = projects.find((p) => p.id === projectId);
     if (!target) return;
+    clearPending(projectId);
     const updated = { ...target, title: clean };
     setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
     if (activeProject?.id === projectId) setActiveProjectState(updated);
-    await persistProject(updated);
+    if (!await persistProject(updated)) return;
     notify('Project renamed.', 'success');
   };
 
   const removeProject = async (projectId: string) => {
-    await deleteLocalDraft(projectId);
+    clearPending(projectId);
     if (user?.emailVerified && !projectId.startsWith('local_')) {
       await deleteProjectDoc(projectId);
     }
+    await deleteLocalDraft(projectId);
     setProjects((prev) => prev.filter((p) => p.id !== projectId));
     if (activeProject?.id === projectId) {
       setActiveProjectState(null);

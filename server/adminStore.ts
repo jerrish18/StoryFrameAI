@@ -1,3 +1,4 @@
+import { loadState, saveState } from './storage.ts';
 export interface ServerErrorLog {
   id: string;
   timestamp: string;
@@ -15,7 +16,7 @@ export interface ContactSubmission {
 }
 
 const errorLogs: ServerErrorLog[] = [];
-const contactSubmissions: ContactSubmission[] = [];
+const contactSubmissions = loadState<ContactSubmission[]>('contacts', []);
 let totalRequestsHandled = 0;
 let rateLimitHits = 0;
 
@@ -54,6 +55,7 @@ export function addContactSubmission(sub: Omit<ContactSubmission, 'id' | 'create
   if (contactSubmissions.length > 100) {
     contactSubmissions.length = 100;
   }
+  saveState('contacts', contactSubmissions);
   return entry;
 }
 

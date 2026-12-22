@@ -265,7 +265,7 @@ export function StudioLayout({
                     ? 'Saving...'
                     : savingState === 'saved'
                       ? 'Saved'
-                      : savingState === 'error'
+                      : savingState === 'local' ? 'On device' : savingState === 'error'
                         ? 'Save issue'
                         : `v${activeProject.version || 1}`}
                 </span>

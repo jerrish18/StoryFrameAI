@@ -82,22 +82,38 @@ export async function deleteMediaAsset(id: string): Promise<void> {
   });
 }
 
-export async function saveLocalDraft(id: string, data: unknown): Promise<void> {
+export async function saveLocalDraft(id: string, data: unknown, pending = false): Promise<string> {
   const db = await openDb();
+  const revision = crypto.randomUUID();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_DRAFTS, 'readwrite');
-    tx.objectStore(STORE_DRAFTS).put({ id, data, updatedAt: Date.now() });
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.objectStore(STORE_DRAFTS).put({ id, data, updatedAt: Date.now(), revision, pending });
+    tx.oncomplete = () => resolve(revision);
+    tx.onabort = () => reject(tx.error);
   });
 }
 
-export async function listLocalDrafts<T>(): Promise<Array<{ id: string; data: T; updatedAt: number }>> {
+// A slow cloud response must not acknowledge a more recent browser edit.
+export async function markSynced(id: string, revision: string): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_DRAFTS, 'readwrite');
+    const store = tx.objectStore(STORE_DRAFTS);
+    const req = store.get(id);
+    req.onsuccess = () => {
+      if (req.result?.revision === revision) store.put({ ...req.result, pending: false });
+    };
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+export async function listLocalDrafts<T>(): Promise<Array<{ id: string; data: T; updatedAt: number; pending?: boolean }>> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_DRAFTS, 'readonly');
     const req = tx.objectStore(STORE_DRAFTS).getAll();
-    req.onsuccess = () => resolve((req.result as Array<{ id: string; data: T; updatedAt: number }>) || []);
+    req.onsuccess = () => resolve((req.result as Array<{ id: string; data: T; updatedAt: number; pending?: boolean }>) || []);
     req.onerror = () => reject(req.error);
   });
 }

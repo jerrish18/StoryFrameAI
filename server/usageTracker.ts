@@ -1,3 +1,4 @@
+import { loadState, saveState } from './storage.ts';
 import { PROVIDERS, type ProviderId, type QuotaWindowType } from './modelRegistry.ts';
 
 export interface LiveHeaderSnapshot {
@@ -89,7 +90,7 @@ function ensureBucket(uid: string, provider: ProviderId, now = Date.now()): Prov
   const mk = currentMinuteKey(now);
   const dk = currentDayKey(now);
   const mok = currentMonthKey(now);
-  let bucket = usageStore.get(key);
+  let bucket = usageStore.get(key) ?? loadState<ProviderBucket | undefined>('usage:' + key, undefined);
   if (!bucket) {
     bucket = {
       minuteKey: mk,
@@ -284,6 +285,7 @@ export function recordProviderUsage(
 
   bucket.lastModel = model;
   bucket.lastUpdatedAt = new Date(now).toISOString();
+  saveState('usage:' + bucketKey(uid, provider), bucket);
 
   return buildSnapshot(provider, bucket, now);
 }

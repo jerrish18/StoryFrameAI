@@ -567,7 +567,7 @@ export function ApiKeyVaultPage() {
         return exists ? prev.map((s) => (s.provider === provider ? res.status : s)) : [...prev, res.status];
       });
       setKeyInputs((prev) => ({ ...prev, [provider]: '' }));
-      notify('API key encrypted on server. Click Test to verify it.', 'success');
+      notify('Key held in encrypted server memory until restart or removal. Click Test to verify.', 'success');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to save API key.', 'error');
     } finally {
@@ -644,7 +644,7 @@ export function ApiKeyVaultPage() {
               BYOK API Key Vault & Free-Tier Quotas
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 max-w-3xl">
-              Connect any of {providers.length || 11} supported free-tier AI providers. Keys stay encrypted on our backend, are never written to Firestore or your browser, and you pay providers directly for any paid usage.
+              Connect any of {providers.length || 11} supported free-tier AI providers. Keys stay encrypted in server memory until removal or a server restart, are never written to Firestore or your browser, and you pay providers directly for any paid usage.
             </p>
           </div>
           <button

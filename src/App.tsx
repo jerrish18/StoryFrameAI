@@ -25,16 +25,16 @@ import {
 } from './pages/public/PublicInfoPages';
 import { SignInPage, SignUpPage } from './pages/public/AuthPages';
 
-import { DashboardPage } from './pages/studio/DashboardPage';
-import { CreateStoryPage } from './pages/studio/CreateStoryPage';
-import { DocumentToStoryPage } from './pages/studio/DocumentToStoryPage';
-import { StoryEditorPage } from './pages/studio/StoryEditorPage';
-import { StoryboardStudioPage } from './pages/studio/StoryboardStudioPage';
-import { ComicCreatorPage } from './pages/studio/ComicCreatorPage';
-import { StoryImageStudioPage } from './pages/studio/StoryImageStudioPage';
-import { TextToAudioStudioPage } from './pages/studio/TextToAudioStudioPage';
-import { FreeAudioGeneratorPage } from './pages/studio/FreeAudioGeneratorPage';
-import { VideoStudioPage } from './pages/studio/VideoStudioPage';
+const DashboardPage = React.lazy(() => import('./pages/studio/DashboardPage').then(m => ({default: m.DashboardPage})));
+const CreateStoryPage = React.lazy(() => import('./pages/studio/CreateStoryPage').then(m => ({default: m.CreateStoryPage})));
+const DocumentToStoryPage = React.lazy(() => import('./pages/studio/DocumentToStoryPage').then(m => ({default: m.DocumentToStoryPage})));
+const StoryEditorPage = React.lazy(() => import('./pages/studio/StoryEditorPage').then(m => ({default: m.StoryEditorPage})));
+const StoryboardStudioPage = React.lazy(() => import('./pages/studio/StoryboardStudioPage').then(m => ({default: m.StoryboardStudioPage})));
+const ComicCreatorPage = React.lazy(() => import('./pages/studio/ComicCreatorPage').then(m => ({default: m.ComicCreatorPage})));
+const StoryImageStudioPage = React.lazy(() => import('./pages/studio/StoryImageStudioPage').then(m => ({default: m.StoryImageStudioPage})));
+const TextToAudioStudioPage = React.lazy(() => import('./pages/studio/TextToAudioStudioPage').then(m => ({default: m.TextToAudioStudioPage})));
+const FreeAudioGeneratorPage = React.lazy(() => import('./pages/studio/FreeAudioGeneratorPage').then(m => ({default: m.FreeAudioGeneratorPage})));
+const VideoStudioPage = React.lazy(() => import('./pages/studio/VideoStudioPage').then(m => ({default: m.VideoStudioPage})));
 import {
   AccountProfilePage,
   ApiKeyVaultPage,
@@ -43,7 +43,7 @@ import {
   SettingsPage,
   TemplatesPage,
 } from './pages/studio/WorkspacePages';
-import { AdminPanelPage } from './pages/studio/AdminPanelPage';
+const AdminPanelPage = React.lazy(() => import('./pages/studio/AdminPanelPage').then(m => ({default: m.AdminPanelPage})));
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, authReady } = useAuth();
@@ -86,6 +86,7 @@ export default function App() {
           <AuthProvider>
             <ProjectProvider>
               <BrowserRouter>
+                <React.Suspense fallback={<div role="status" className="p-6">Opening studio…</div>}>
                 <Routes>
                   {/* Public Routes (12 Pages) */}
                   <Route path="/" element={<HomePage />} />
@@ -123,6 +124,7 @@ export default function App() {
                   {/* Fallback */}
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
+                </React.Suspense>
               </BrowserRouter>
             </ProjectProvider>
           </AuthProvider>

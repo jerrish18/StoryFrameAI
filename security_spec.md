@@ -2,7 +2,7 @@
 
 ## 1. Data Invariants
 1. **Identity Isolation**: A `Project`, `ProjectVersion`, `FeedbackEntry`, or `UserPrivateInfo` document can never be created with an `ownerId`, `authorId`, or `uid` differing from `request.auth.uid`.
-2. **No Self-Promoted Roles**: A `UserProfile` document must always enforce `role == 'user'`. Administrator privileges are checked solely via verified email (`request.auth.token.email_verified == true && request.auth.token.email == 'muthuthangam2005@gmail.com'`) or an immutable `/admins/{uid}` allowlist record.
+2. **No Self-Promoted Roles**: A `UserProfile` document must always enforce `role == 'user'`. Administrator privileges require a verified Firebase ID token with both email_verified and admin set to true.
 3. **PII Separation**: Email addresses are stored exclusively inside `/users/{userId}/private/info` and are readable only by the owner or a verified admin.
 4. **Master Gate on Subcollections**: `/projects/{projectId}/versions/{versionId}` verifies parent ownership via `get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid`.
 5. **Immutable Ownership & Timestamps**: `ownerId`, `createdAt`, and `projectId` are immutable after creation; all `createdAt` and `updatedAt` timestamps must match `request.time`.

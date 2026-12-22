@@ -1,15 +1,10 @@
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'node:url';
 import type { NextFunction, Request, Response } from 'express';
-
-const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
-
 export interface AuthenticatedUser {
   uid: string;
   email: string | null;
   email_verified: boolean;
+  admin: boolean;
   name?: string;
 }
 
@@ -21,26 +16,13 @@ declare global {
   }
 }
 
-const ADMIN_EMAIL = 'muthuthangam2005@gmail.com';
 const CERTS_URL =
   'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
-let cachedProjectId: string | null = null;
 function getFirebaseProjectId(): string {
-  if (cachedProjectId) return cachedProjectId;
-  try {
-    const candidates = [
-      path.resolve(SERVER_DIR, '..', 'firebase-applet-config.json'),
-      path.resolve(process.cwd(), 'firebase-applet-config.json'),
-    ];
-    const cfgPath = candidates.find((p) => fs.existsSync(p)) || candidates[0];
-    const raw = fs.readFileSync(cfgPath, 'utf-8');
-    const parsed = JSON.parse(raw) as { projectId?: string };
-    cachedProjectId = parsed.projectId || '';
-    return cachedProjectId;
-  } catch {
-    return '';
-  }
+  const id = JSON.parse(process.env.VITE_FIREBASE_CONFIG || '{}').projectId;
+  if (!id || process.env.VITE_USE_EMULATORS === 'true') throw new Error('Live Firebase authentication disabled.');
+  return id;
 }
 
 let cachedCerts: Record<string, string> = {};
@@ -87,6 +69,7 @@ export async function verifyFirebaseToken(token: string): Promise<AuthenticatedU
     iat?: number;
     email?: string;
     email_verified?: boolean;
+    admin?: boolean;
     name?: string;
   };
 
@@ -134,6 +117,7 @@ export async function verifyFirebaseToken(token: string): Promise<AuthenticatedU
 
   return {
     uid: payload.sub,
+    admin: payload.admin === true,
     email: payload.email ?? null,
     email_verified: payload.email_verified === true,
     name: payload.name,
@@ -166,7 +150,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
     res.status(401).json({ error: 'Authentication required.' });
     return;
   }
-  if (!req.user.email_verified || req.user.email !== ADMIN_EMAIL) {
+  if (!req.user.email_verified || !req.user.admin) {
     res.status(403).json({ error: 'Administrator privileges required.' });
     return;
   }

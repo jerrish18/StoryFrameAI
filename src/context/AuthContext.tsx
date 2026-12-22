@@ -22,7 +22,6 @@ import { apiRequest } from '../lib/apiClient';
 import { useTheme } from './ThemeContext';
 import type { AdminConfig, UserProfile } from '../types/storyframe';
 
-const ADMIN_EMAIL = 'muthuthangam2005@gmail.com';
 
 interface AuthContextValue {
   user: User | null;
@@ -45,6 +44,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [adminUid, setAdminUid] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -64,6 +64,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
+      setAdminUid(null);
+      if (firebaseUser?.emailVerified) {
+        void firebaseUser.getIdTokenResult().then(({claims}) => {
+          if (auth.currentUser === firebaseUser && claims.admin === true) setAdminUid(firebaseUser.uid);
+        }).catch(() => {});
+      }
       if (firebaseUser) {
         try {
           const prof = await ensureUserProfile({
@@ -73,7 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             photoURL: firebaseUser.photoURL || '',
             emailVerified: firebaseUser.emailVerified,
           });
-          setProfile(prof);
+          setProfile({ ...prof, displayName: firebaseUser.displayName || prof.displayName });
           if (prof.theme === 'dark' || prof.theme === 'light') {
             setTheme(prof.theme);
           }
@@ -111,6 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await updateProfile(cred.user, { displayName: name.trim().slice(0, 100) });
     }
     setUser(cred.user);
+    setProfile(prev => prev && prev.uid === cred.user.uid ? { ...prev, displayName: cred.user.displayName || prev.displayName } : prev);
     setAuthReady(true);
     try {
       await sendEmailVerification(cred.user);
@@ -181,7 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await deleteUser(auth.currentUser);
   };
 
-  const isAdmin = Boolean(user && user.emailVerified && user.email === ADMIN_EMAIL);
+  const isAdmin = Boolean(user && user.emailVerified && user.uid === adminUid);
 
   return (
     <AuthContext.Provider

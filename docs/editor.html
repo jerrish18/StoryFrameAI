@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StoryFrame • Scene editor concept</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0f1117;color:#f3f5ff;font:15px/1.5 Inter,system-ui,sans-serif}header,section,aside,footer{padding:22px}header,footer{background:#171a24;display:flex;gap:18px;align-items:center;flex-wrap:wrap}header{border-bottom:1px solid #343849}header b{font-size:18px}small,label{color:#bfc4da}small{font-size:13px}header small{margin-left:auto}main{display:grid;grid-template-columns:240px minmax(0,1fr) 304px}aside{background:#171a24}h1,h2{font-size:18px;margin:0 0 20px}button,textarea,input{font:inherit;color:inherit;background:#232839;border:1px solid #40455d;border-radius:10px;padding:10px 12px;min-height:44px}button{cursor:pointer;text-align:left}button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #67e8f9}button[aria-pressed=true]{border-color:#a78bfa;background:#382466}nav button{display:block;margin:12px 0;width:100%}button span{display:block;font-size:12px;color:#d4d7e7}textarea,input{width:100%;margin:6px 0 16px}section{align-self:center}figure{margin:0;overflow:hidden;border-radius:16px;background:linear-gradient(#374781,#fda88c 70%,#275370 70%,#12253b);position:relative;aspect-ratio:16/9}svg{width:100%;height:100%;display:block}figcaption{position:absolute;bottom:6%;text-align:center;width:100%;text-shadow:0 1px 3px black;font-weight:600}footer{border-top:1px solid #343849}footer div{display:flex;gap:4px;flex:1}footer button{flex:1;border-radius:5px}output{color:#67e8f9}p{color:#bbc4d9}
+@media(max-width:950px){main{grid-template-columns:1fr}section{grid-row:1}nav{display:flex;gap:8px}nav button{margin:0}header,section,aside,footer{padding:14px}header{gap:8px}header small{width:100%}h1,h2{margin-bottom:10px}footer div{min-width:100%}}
+</style>
+<header><b>◈ StoryFrame</b> &nbsp; Harbour at dawn <small>Interactive design study · Changes stay in this tab</small></header>
+<main>
+<aside><h2>Scenes</h2><nav></nav><p>Select a scene to edit its caption and timing.</p></aside>
+<section><h1 id="title"></h1><figure><svg viewBox="0 0 640 360" role="img" aria-label="A coastal lighthouse at sunrise">
+<circle id="sun" cx="410" cy="172" r="48" fill="#ffecba"/><path fill="#25354f" d="M0 252V168L140 222 195 205 306 252 M460 252L575 202 640 210V252"/>
+<path fill="#131d32" d="M0 360V240L139 203 291 282 326 360Z"/><path fill="#f6dfc8" d="M123 223L138 92H165L180 226Z"/>
+<path fill="#c5585c" d="M130 165L133 139H170L173 165ZM126 84L151 58 177 84Z"/>
+<path fill="#19263f" d="M133 108V82H170V108ZM119 111H184V118H119Z"/><path fill="#ffd577" d="M139 88H163V102H139Z"/>
+<path stroke="#fcd6b1" stroke-width="3" opacity=".5" d="M370 264h80m-96 9h90m-38 13h64m-104 10h74m53 15h61"/>
+</svg><figcaption></figcaption></figure></section>
+<aside><h2>Scene details</h2><label>Caption<textarea rows="4" maxlength="100"></textarea></label><label>Duration in seconds<input type="number" min="2" max="60"></label><output aria-live="polite"></output></aside>
+</main>
+<footer>Timeline<div></div></footer>
+<script>
+const scenes=[['The coast','The coast was still asleep.',4],['First light','The lantern blinked twice.',6],['Arrival','A sail appeared on the horizon.',5]]
+const get=s=>document.querySelector(s)
+let current=0
+function refresh(){
+  get('figcaption').textContent=scenes[current][1]
+  get('output').textContent=scenes.reduce((s,a)=>s+a[2],0)+' seconds total'
+  document.querySelectorAll('button').forEach((b,i)=>{
+    const n=i%3
+    b.setAttribute('aria-pressed',n===current)
+    b.style.flexGrow=scenes[n][2]
+    b.lastChild.textContent=scenes[n][2]+' s'
+  })
+}
+function select(n){
+  current=n
+  get('textarea').value=scenes[n][1]
+  get('input').value=scenes[n][2]
+  get('#title').textContent='0'+(n+1)+' / '+scenes[n][0]
+  get('#sun').setAttribute('cy',212-40*n)
+  refresh()
+}
+for(const parent of [get('nav'),get('footer div')])scenes.forEach(([name],i)=>{
+  const button=document.createElement('button')
+  button.append(name,document.createElement('span'))
+  button.onclick=()=>select(i)
+  parent.append(button)
+})
+get('textarea').oninput=e=>{scenes[current][1]=e.target.value;refresh()}
+get('input').onchange=e=>{scenes[current][2]=Math.max(2,Math.min(60,Math.round(Number(e.target.value))));select(current)}
+select(0)
+</script></html>
